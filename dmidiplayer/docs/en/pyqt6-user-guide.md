@@ -8,14 +8,15 @@ exists today.
 
 The main window is split into two panes:
 
-- `Playlist` on the left: the MIDI files queued for playback.
-- Player on the right: the song title, position slider, elapsed/total time,
-  `Loop`, `Volume`, and a `More controls` button.
+- Player on the left: the song title, position slider, elapsed/total time,
+  `Loop`, `Volume`, and the playback options (`Pitch`, `Drums`, `Tempo`,
+  `Jump bar`, and loop range) all visible by default.
+- `Playlist` on the right: the MIDI files queued for playback.
 
 The toolbar at the top is the primary transport: `Open`, `Previous`, `Play`,
-`Pause`, `Stop`, and `Next`.  The normal player surface intentionally avoids
-duplicate pitch, tempo, drum-channel, bar-jump, and MIDI-destination controls.
-Those advanced options are available from `More controls` or the menus.
+`Pause`, `Stop`, and `Next`. The player surface avoids duplicate transport and
+MIDI-destination controls; rhythm, MIDI routing, bar navigation and toolbar
+customization remain in their menus.
 
 If no file is loaded yet, the window starts in an empty state and waits for you
 to open a MIDI file or playlist.
@@ -46,8 +47,7 @@ to open a MIDI file or playlist.
 - `Next`: load the next playlist entry.
 - `Bar -`: jump to the beginning of the previous bar.
 - `Bar +`: jump to the beginning of the next bar.
-- `Go`: jump to the bar number shown in the `Jump bar` control under
-  `More controls`.
+- `Go`: jump to the bar number shown in the `Jump bar` control.
 - `Repeat Playlist`: when playback reaches the last song, continue from the
   first one.
 - `Shuffle Playlist`: choose the next playlist song randomly instead of in
@@ -104,7 +104,8 @@ loaded.
 
 ## Playlist Area
 
-The `Playlist` on the left is the current playlist.
+The `Playlist` on the right is the current playlist. The divider between the
+player and the playlist remembers the width of both panels.
 
 - Single-click a row to select it.
 - Double-click a row to load that song.
@@ -145,24 +146,24 @@ Detailed BPM and bar information is available in the optional rhythm panel.
 ## Main Playback Controls
 
 The toolbar contains `Previous`, `Next`, `Play`, `Pause`, and `Stop`. Below it,
-the compact player shows `Loop`, the master `Volume` slider, and `More
-controls`:
+the player shows `Loop`, the master `Volume` slider, and the playback options:
 
 - `Previous` / `Next`: change playlist entry.
 - `Play` / `Pause` / `Stop`: control playback.
 - `Loop`: repeat the current loop range. The default range is the whole song.
 - `Volume`: master volume from `0%` to `200%`.
-- `More controls`: reveal or hide the advanced playback options.
 
-## Advanced Playback Controls
+## Playback Options
 
-`More controls` is collapsed by default. It contains:
+The following options are visible below the quick controls:
 
-- `Pitch`: transpose between `-12` and `+12` semitones, with a reset button.
-- `Drums`: choose the MIDI channel treated as percussion and left untransposed.
+- `Pitch`: transpose the song between `-12` and `+12` semitones, with a reset
+  button.
+- `Drums`: choose which MIDI channel should be treated as percussion and left
+  untransposed.
 - `Tempo`: scale playback speed from `50%` to `200%`, with a reset button.
 - `Jump bar` and `Go`: seek to a chosen bar.
-- `Start` / `End`: first and last bars of the loop range.
+- `Loop start` / `Loop end`: first and last bars of the loop range.
 
 `Bar -` and `Bar +` remain available in the `Playback` menu.
 

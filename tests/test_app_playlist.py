@@ -124,6 +124,7 @@ class FakeSettings:
     pianola_octave_designation_value = "scientific"
     playlist_path_value: Path | None = None
     window_geometry_value: tuple[int, int, int, int] | None = None
+    main_splitter_sizes_value: list[int] = []
     dialog_geometry_values: dict[str, tuple[int, int, int, int]] = {}
 
     def __init__(self) -> None:
@@ -131,6 +132,7 @@ class FakeSettings:
         self.saved_midi_destination = ""
         self.recent: list[Path] = []
         self.saved_window_geometry: tuple[int, int, int, int] | None = None
+        self.saved_main_splitter_sizes: list[int] = []
         self.saved_dialog_geometry: dict[str, tuple[int, int, int, int]] = {}
 
     def last_folder(self, fallback: Path) -> Path:
@@ -169,6 +171,13 @@ class FakeSettings:
     def set_window_geometry(self, x: int, y: int, width: int, height: int) -> None:
         self.saved_window_geometry = (x, y, width, height)
         type(self).window_geometry_value = self.saved_window_geometry
+
+    def main_splitter_sizes(self) -> list[int]:
+        return list(type(self).main_splitter_sizes_value)
+
+    def set_main_splitter_sizes(self, sizes: list[int]) -> None:
+        self.saved_main_splitter_sizes = list(sizes)
+        type(self).main_splitter_sizes_value = list(sizes)
 
     def dialog_geometry(self, name: str) -> tuple[int, int, int, int] | None:
         return type(self).dialog_geometry_values.get(name)
@@ -788,6 +797,7 @@ class AppPlaylistTest(unittest.TestCase):
         FakeSettings.pianola_octave_designation_value = "scientific"
         FakeSettings.playlist_path_value = None
         FakeSettings.window_geometry_value = None
+        FakeSettings.main_splitter_sizes_value = []
         FakeSettings.dialog_geometry_values = {}
         FakeAlsaBackendManager.last_driver = None
         FakeAlsaBackendManager.last_connection = None
@@ -808,7 +818,7 @@ class AppPlaylistTest(unittest.TestCase):
             self.assertTrue(window.stop_action.isEnabled())
             self.assertEqual(window.event_label.text(), "MIDI output: Dummy output")
 
-    def test_default_window_surface_is_compact_and_advanced_controls_hidden(self) -> None:
+    def test_player_controls_are_visible_by_default(self) -> None:
         with (
             patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
             patch("dmidiplayer_py.app.AppSettings", FakeSettings),
@@ -819,7 +829,6 @@ class AppPlaylistTest(unittest.TestCase):
 
             self.assertFalse(window.rhythm_action.isChecked())
             self.assertTrue(window.rhythm_view.isHidden())
-            self.assertTrue(window.advanced_playback_panel.isHidden())
             self.assertTrue(window.file_summary_row.isHidden())
             self.assertTrue(window.time_label.isHidden())
             self.assertTrue(window.event_label.isHidden())
@@ -827,16 +836,14 @@ class AppPlaylistTest(unittest.TestCase):
             self.assertFalse(window.loop_check.isHidden())
             self.assertFalse(window.master_volume_slider.isHidden())
             self.assertFalse(window.now_playing_label.isHidden())
-
-            window.more_controls_button.setChecked(True)
-            self.app.processEvents()
             self.assertFalse(window.advanced_playback_panel.isHidden())
-            self.assertEqual(window.more_controls_button.text(), "Fewer controls")
-
-            window.more_controls_button.setChecked(False)
-            self.app.processEvents()
-            self.assertTrue(window.advanced_playback_panel.isHidden())
-            self.assertEqual(window.more_controls_button.text(), "More controls")
+            self.assertFalse(window.pitch_control.isHidden())
+            self.assertFalse(window.percussion_channel_control.isHidden())
+            self.assertFalse(window.tempo_control.isHidden())
+            self.assertFalse(window.jump_bar.isHidden())
+            self.assertFalse(window.loop_start.isHidden())
+            self.assertFalse(window.loop_end.isHidden())
+            self.assertFalse(hasattr(window, "more_controls_button"))
 
     def test_long_dynamic_labels_do_not_expand_the_window(self) -> None:
         with (
@@ -870,6 +877,29 @@ class AppPlaylistTest(unittest.TestCase):
             available = screen.availableGeometry()
             self.assertLessEqual(window.width(), available.width())
             self.assertLessEqual(window.height(), available.height())
+
+    def test_player_controls_are_left_of_playlist_and_widths_persist(self) -> None:
+        FakeSettings.main_splitter_sizes_value = [430, 535]
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([])
+            window.show()
+            window.resize(990, 600)
+            self.app.processEvents()
+
+            self.assertIs(window.main_splitter.widget(0), window.player_panel)
+            self.assertIs(window.main_splitter.widget(1), window.playlist_panel)
+            sizes = window.main_splitter.sizes()
+            self.assertGreater(sizes[0], 0)
+            self.assertGreater(sizes[1], 0)
+
+            window.main_splitter.setSizes([390, 600])
+            self.app.processEvents()
+            expected = window.main_splitter.sizes()
+            window.close()
+            self.assertEqual(FakeSettings.main_splitter_sizes_value, expected)
 
     def test_reset_window_size_restores_a_screen_safe_size(self) -> None:
         with (

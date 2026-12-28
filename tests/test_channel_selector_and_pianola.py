@@ -45,6 +45,7 @@ def reset_fake_settings() -> None:
     FakeSettings.pianola_octave_designation_value = "scientific"
     FakeSettings.playlist_path_value = None
     FakeSettings.window_geometry_value = None
+    FakeSettings.main_splitter_sizes_value = []
     FakeSettings.dialog_geometry_values = {}
     _reset_fake_alsa()
 

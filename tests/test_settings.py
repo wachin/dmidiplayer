@@ -108,6 +108,26 @@ class AppSettingsTest(unittest.TestCase):
             restored = AppSettings(settings_path=settings_path)
             self.assertEqual(restored.window_geometry(), (10, 20, 900, 520))
 
+    def test_main_splitter_sizes_are_saved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base_dir = Path(tmpdir, "appdata")
+
+            settings = AppSettings(base_dir)
+            settings.set_main_splitter_sizes([430, 535])
+            restored = AppSettings(base_dir)
+
+            self.assertEqual(restored.main_splitter_sizes(), [430, 535])
+
+    def test_invalid_main_splitter_sizes_are_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base_dir = Path(tmpdir, "appdata")
+
+            settings = AppSettings(base_dir)
+            settings.set_main_splitter_sizes([430])
+            restored = AppSettings(base_dir)
+
+            self.assertEqual(restored.main_splitter_sizes(), [])
+
     def test_dialog_geometry_is_saved(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             base_dir = Path(tmpdir, "appdata")

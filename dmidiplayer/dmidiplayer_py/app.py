@@ -4145,6 +4145,7 @@ class MainWindow(QMainWindow):
     def _save_window_geometry(self) -> None:
         geometry = self.frameGeometry()
         self.settings.set_window_geometry(geometry.x(), geometry.y(), self.width(), self.height())
+        self.settings.set_main_splitter_sizes(self.main_splitter.sizes())
 
     def _build_layout(self) -> None:
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -4155,6 +4156,7 @@ class MainWindow(QMainWindow):
         left = QFrame()
         left.setObjectName("playlist_panel")
         left.setFrameShape(QFrame.Shape.StyledPanel)
+        self.playlist_panel = left
         left_layout = QVBoxLayout(left)
         left_layout.setContentsMargins(10, 10, 10, 10)
         left_layout.setSpacing(6)
@@ -4168,6 +4170,7 @@ class MainWindow(QMainWindow):
         right_widget = QFrame()
         right_widget.setObjectName("player_panel")
         right_widget.setFrameShape(QFrame.Shape.StyledPanel)
+        self.player_panel = right_widget
         right = QVBoxLayout(right_widget)
         right.setContentsMargins(12, 12, 12, 12)
         right.setSpacing(10)
@@ -4209,19 +4212,9 @@ class MainWindow(QMainWindow):
         self.master_volume_slider.setToolTip(self.tr("Master volume"))
         quick_layout.addWidget(self.master_volume_slider)
         quick_layout.addWidget(self.transport_volume_label)
-        quick_layout.addSpacing(8)
-        self.more_controls_button = QPushButton(self.tr("More controls"), quick_row)
-        self.more_controls_button.setObjectName("more_controls_button")
-        self.more_controls_button.setCheckable(True)
-        self.more_controls_button.setToolTip(
-            self.tr("Show pitch, tempo, drum channel and loop options")
-        )
-        self.more_controls_button.toggled.connect(self._toggle_advanced_controls)
-        quick_layout.addWidget(self.more_controls_button)
         right.addWidget(quick_row)
 
         self.advanced_playback_panel = self._build_playback_settings()
-        self.advanced_playback_panel.hide()
         right.addWidget(self.advanced_playback_panel)
 
         self.rhythm_view.hide()
@@ -4241,18 +4234,15 @@ class MainWindow(QMainWindow):
         ):
             widget.hide()
 
-        splitter.addWidget(left)
+        # Player controls on the left, playlist on the right.
         splitter.addWidget(right_widget)
+        splitter.addWidget(left)
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([260, 640])
+        saved_sizes = self.settings.main_splitter_sizes()
+        splitter.setSizes(saved_sizes if saved_sizes else [430, 535])
+        self.main_splitter = splitter
         self.setCentralWidget(splitter)
-
-    def _toggle_advanced_controls(self, checked: bool) -> None:
-        self.advanced_playback_panel.setVisible(checked)
-        self.more_controls_button.setText(
-            self.tr("Fewer controls") if checked else self.tr("More controls")
-        )
 
     def _build_file_summary_row(self) -> QWidget:
         row = QWidget()

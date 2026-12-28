@@ -8,15 +8,17 @@ existe hoy.
 
 La ventana principal está dividida en dos paneles:
 
-- `Playlist` a la izquierda: los archivos MIDI en cola.
-- Reproductor a la derecha: título de la canción, deslizador de posición,
-  tiempo transcurrido/total, `Loop`, `Volume` y el botón `More controls`.
+- Reproductor a la izquierda: título de la canción, deslizador de posición,
+  tiempo transcurrido/total, `Loop`, `Volume` y las opciones de reproducción
+  (`Pitch`, `Drums`, `Tempo`, `Jump bar` y rango de bucle), todas visibles por
+  omisión.
+- `Playlist` a la derecha: los archivos MIDI en cola.
 
 La barra de herramientas superior es el transporte principal: `Open`,
-`Previous`, `Play`, `Pause`, `Stop` y `Next`. La superficie normal del
-reproductor evita duplicar los controles de tono, tempo, canal de percusión,
-salto de compás y destino MIDI. Esas opciones avanzadas están en `More
-controls` o en los menús.
+`Previous`, `Play`, `Pause`, `Stop` y `Next`. La superficie del reproductor
+evita duplicar el transporte y el destino MIDI; el panel de ritmo, la salida
+MIDI, la navegación por compases y la personalización de la barra siguen en
+sus menús.
 
 Si todavía no hay un archivo cargado, la ventana inicia vacía y espera a que
 abras un archivo MIDI o una lista `.lst`.
@@ -46,7 +48,7 @@ abras un archivo MIDI o una lista `.lst`.
 - `Next`: carga la siguiente entrada de la lista.
 - `Bar -`: salta al comienzo del compás anterior.
 - `Bar +`: salta al comienzo del compás siguiente.
-- `Go`: salta al compás indicado en el control `Jump bar` de `More controls`.
+- `Go`: salta al compás indicado en el control `Jump bar`.
 - `Repeat Playlist`: al llegar a la última canción, continúa desde la primera.
 - `Shuffle Playlist`: elige la siguiente canción al azar en vez de seguir el
   orden normal.
@@ -102,7 +104,8 @@ hay archivos cargados.
 
 ## Área de lista
 
-La `Playlist` de la izquierda es la lista de reproducción actual.
+La `Playlist` de la derecha es la lista de reproducción actual. El divisor
+entre el reproductor y la lista recuerda el ancho de ambos paneles.
 
 - Un clic selecciona una fila.
 - Doble clic carga esa canción.
@@ -145,24 +148,23 @@ La información detallada de BPM y compases está en el panel opcional de ritmo.
 ## Controles principales de reproducción
 
 La barra de herramientas contiene `Previous`, `Next`, `Play`, `Pause` y
-`Stop`. Debajo, el reproductor compacto muestra `Loop`, el deslizador de
-`Volume` general y `More controls`:
+`Stop`. Debajo, el reproductor muestra `Loop`, el deslizador de `Volume`
+general y las opciones de reproducción:
 
 - `Previous` / `Next`: cambian de entrada en la lista.
 - `Play` / `Pause` / `Stop`: controlan la reproducción.
 - `Loop`: repite el rango de bucle actual. Por omisión, toda la canción.
 - `Volume`: volumen maestro de `0%` a `200%`.
-- `More controls`: muestra u oculta las opciones avanzadas.
 
-## Controles avanzados de reproducción
+## Opciones de reproducción
 
-`More controls` está contraído por omisión. Contiene:
+Las siguientes opciones están visibles debajo de los controles rápidos:
 
 - `Pitch`: transpone entre `-12` y `+12` semitonos, con botón de reinicio.
 - `Drums`: elige el canal MIDI tratado como percusión y no transpuesto.
 - `Tempo`: escala la velocidad entre `50%` y `200%`, con reinicio.
 - `Jump bar` y `Go`: saltan a un compás concreto.
-- `Start` / `End`: primer y último compás del rango de bucle.
+- `Loop start` / `Loop end`: primer y último compás del rango de bucle.
 
 `Bar -` y `Bar +` siguen disponibles en el menú `Playback`.
 

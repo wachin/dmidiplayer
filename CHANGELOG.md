@@ -6,15 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Left-side player controls and persisted panel widths (2026-12-28)
+
+- Swapped the main panes: the player controls are now on the left and the
+  playlist is on the right, matching the user's preferred workspace.
+- The horizontal splitter remembers the width of both panels between sessions.
+  The initial defaults preserve the supplied 430 px controls / 535 px playlist
+  proportions; each user resize is saved on close.
+- All player controls are visible by default; the temporary show/hide button
+  was removed. Added settings and UI tests for the new order and splitter
+  persistence.
+
 ### Compact player interface and window-growth fix (2026-12-28)
 
-- Redesigned the main window around the everyday workflow: playlist, current
-  song, position/time, `Loop`, master `Volume`, and a single `More controls`
-  disclosure. The duplicate bottom transport deck, vertical volume strip,
-  rhythm panel, raw MIDI event label, technical song-information line, and
-  MIDI destination row are no longer part of the normal player surface.
-- Advanced controls (pitch, drum channel, tempo, jump-to-bar, and loop range)
-  remain available under `More controls`; rhythm, MIDI routing, bar navigation
+- Redesigned the main window around the everyday workflow: current song,
+  position/time, `Loop`, master `Volume`, and the playback options. The
+  duplicate bottom transport deck, vertical volume strip, rhythm panel, raw
+  MIDI event label, technical song-information line, and MIDI destination row
+  are no longer part of the normal player surface.
+- Playback options (pitch, drum channel, tempo, jump-to-bar, and loop range)
+  stay visible below the quick controls; rhythm, MIDI routing, bar navigation
   and the toolbar customizer remain in their menus.
 - Long song titles now elide with the full text in a tooltip. Hidden dynamic
   labels no longer reserve layout width, so loading or playing additional MIDI
@@ -23,8 +34,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   compact default.
 - The playlist and player now share a resizable splitter; the rhythm panel is
   hidden by default (`View -> Rhythm`).
-- Added regression tests for the compact surface, advanced-control toggle,
-  long labels, window reset, and window growth. Spanish translations updated.
+- Added regression tests for the compact surface, always-visible playback
+  options, long labels, window reset, and window growth. Spanish translations
+  updated.
 
 ### Drag-and-drop playlist reordering (2026-12-28)
 

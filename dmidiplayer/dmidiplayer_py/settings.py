@@ -107,6 +107,33 @@ class AppSettings:
         self._settings.setValue("window/height", height)
         self._settings.sync()
 
+    def main_splitter_sizes(self) -> list[int]:
+        """Return the saved player/playlist panel widths."""
+        value = self._settings.value("window/splitter_sizes", [], list)
+        if isinstance(value, str):
+            value = [value]
+        sizes: list[int] = []
+        for item in value:
+            try:
+                size = int(item)
+            except (TypeError, ValueError):
+                continue
+            if size > 0:
+                sizes.append(size)
+        return sizes if len(sizes) == 2 else []
+
+    def set_main_splitter_sizes(self, sizes: list[int]) -> None:
+        if len(sizes) != 2:
+            return
+        try:
+            values = [int(size) for size in sizes]
+        except (TypeError, ValueError):
+            return
+        if any(size <= 0 for size in values):
+            return
+        self._settings.setValue("window/splitter_sizes", values)
+        self._settings.sync()
+
     def dialog_geometry(self, name: str) -> WindowGeometry | None:
         if not name:
             return None
