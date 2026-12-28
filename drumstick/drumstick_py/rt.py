@@ -9,7 +9,10 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, QTimer, pyqtSignal
+from PyQt6.QtNetwork import QAbstractSocket, QHostAddress, QNetworkInterface, QUdpSocket
+
+from .file import MidiEvent
 
 try:
     import alsaaudio
@@ -96,7 +99,57 @@ def alsa_audio_info() -> AlsaAudioInfo:
     return AlsaAudioInfo(available=True, cards=cards, pcms=pcms)
 
 
-class DummyMidiOutput(QObject):
+class MidiOutputCompat:
+    """C++ MIDIOutput slot names implemented in terms of send_event()."""
+
+    def send_note_off(self, chan: int, note: int, vel: int) -> None:
+        self.send_event(MidiEvent(tick=0, kind="note_off", channel=chan, data=bytes([note & 0x7F, vel & 0x7F])))
+
+    def send_note_on(self, chan: int, note: int, vel: int) -> None:
+        self.send_event(MidiEvent(tick=0, kind="note_on", channel=chan, data=bytes([note & 0x7F, vel & 0x7F])))
+
+    def send_key_pressure(self, chan: int, note: int, value: int) -> None:
+        self.send_event(MidiEvent(tick=0, kind="key_pressure", channel=chan, data=bytes([note & 0x7F, value & 0x7F])))
+
+    def send_controller(self, chan: int, control: int, value: int) -> None:
+        self.send_event(MidiEvent(tick=0, kind="control_change", channel=chan, data=bytes([control & 0x7F, value & 0x7F])))
+
+    def send_program(self, chan: int, program: int) -> None:
+        self.send_event(MidiEvent(tick=0, kind="program_change", channel=chan, data=bytes([program & 0x7F])))
+
+    def send_channel_pressure(self, chan: int, value: int) -> None:
+        self.send_event(MidiEvent(tick=0, kind="channel_pressure", channel=chan, data=bytes([value & 0x7F])))
+
+    def send_pitch_bend(self, chan: int, value: int) -> None:
+        value = max(-8192, min(8191, int(value))) + 8192
+        self.send_event(
+            MidiEvent(
+                tick=0,
+                kind="pitch_bend",
+                channel=chan,
+                data=bytes([value & 0x7F, (value >> 7) & 0x7F]),
+            )
+        )
+
+    def send_sysex(self, data: bytes | bytearray) -> None:
+        self.send_event(MidiEvent(tick=0, kind="sysex", data=bytes(data)))
+
+    def send_system_msg(self, status: int) -> None:
+        kind = "system_realtime" if status >= 0xF8 else "system_common"
+        self.send_event(MidiEvent(tick=0, kind=kind, data=bytes([status & 0xFF])))
+
+    sendNoteOff = send_note_off
+    sendNoteOn = send_note_on
+    sendKeyPressure = send_key_pressure
+    sendController = send_controller
+    sendProgram = send_program
+    sendChannelPressure = send_channel_pressure
+    sendPitchBend = send_pitch_bend
+    sendSysex = send_sysex
+    sendSystemMsg = send_system_msg
+
+
+class DummyMidiOutput(MidiOutputCompat, QObject):
     eventSent = pyqtSignal(object)
     driver = "dummy"
 
@@ -182,7 +235,9 @@ class _SndSeqEvent(ctypes.Structure):
     ]
 
 
+SND_SEQ_OPEN_INPUT = 2
 SND_SEQ_OPEN_OUTPUT = 1
+SND_SEQ_NONBLOCK = 1
 SND_SEQ_ADDRESS_SUBSCRIBERS = 254
 SND_SEQ_ADDRESS_UNKNOWN = 253
 SND_SEQ_QUEUE_DIRECT = 253
@@ -223,6 +278,16 @@ class _AlsaLib:
             ctypes.c_int,
         ]
         lib.snd_seq_open.restype = ctypes.c_int
+        lib.snd_seq_nonblock.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.snd_seq_nonblock.restype = ctypes.c_int
+        lib.snd_seq_connect_from.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        lib.snd_seq_connect_from.restype = ctypes.c_int
+        lib.snd_seq_disconnect_from.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        lib.snd_seq_disconnect_from.restype = ctypes.c_int
+        lib.snd_seq_event_input.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(_SndSeqEvent))]
+        lib.snd_seq_event_input.restype = ctypes.c_int
+        lib.snd_seq_event_input_pending.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        lib.snd_seq_event_input_pending.restype = ctypes.c_int
         lib.snd_seq_close.argtypes = [ctypes.c_void_p]
         lib.snd_seq_close.restype = ctypes.c_int
         lib.snd_seq_client_id.argtypes = [ctypes.c_void_p]
@@ -304,7 +369,7 @@ class _AlsaLib:
         return message.decode(errors="replace")
 
 
-class AlsaSequencerOutput(QObject):
+class AlsaSequencerOutput(MidiOutputCompat, QObject):
     eventSent = pyqtSignal(object)
     driver = "alsa"
 
@@ -616,8 +681,46 @@ class BackendManager(QObject):
         except MidiOutputError:
             pass
         drivers.append("alsa")
+        drivers.append("network")
         drivers.append("dummy")
         return drivers
+
+    def input_drivers(self) -> list[str]:
+        """Drivers that can receive MIDI input on this platform."""
+        drivers: list[str] = []
+        if os.path.exists("/dev/snd/seq"):
+            drivers.append("alsa")
+        drivers.extend(["network", "dummy"])
+        return drivers
+
+    def input_connections(self, driver: str = "dummy") -> list[MidiConnection]:
+        if driver == "alsa":
+            try:
+                return list_alsa_input_ports()
+            except MidiOutputError:
+                return []
+        if driver == "network":
+            return [
+                MidiConnection(driver="network", name=str(port), port=port, port_name="MIDI In")
+                for port in range(NetworkMidiInput.MULTICAST_PORT, NetworkMidiInput.LAST_PORT)
+            ]
+        return [MidiConnection(driver="dummy", name="Dummy input")]
+
+    def create_input(self, driver: str = "dummy", connection: str | None = None) -> "MidiInput":
+        if driver == "alsa":
+            input_port = AlsaSequencerInput("Drumstick Python", parent=self)
+            if connection:
+                input_port.connect_to(connection)
+            return input_port
+        if driver == "network":
+            input_port = NetworkMidiInput(parent=self)
+            if connection:
+                input_port.connect_to(connection)
+            return input_port
+        input_port = DummyMidiInput(parent=self)
+        if connection:
+            input_port.open(connection)
+        return input_port
 
     def connections(self, driver: str = "dummy") -> list[MidiConnection]:
         if driver == "alsa":
@@ -643,6 +746,11 @@ class BackendManager(QObject):
             except MidiOutputError:
                 pass
             return []
+        if driver == "network":
+            return [
+                MidiConnection(driver="network", name=str(port), port=port, port_name="MIDI Out")
+                for port in range(NetworkMidiInput.MULTICAST_PORT, NetworkMidiInput.LAST_PORT)
+            ]
         return [MidiConnection(driver=driver, name=self._output.name)]
 
     def alsa_audio_info(self) -> AlsaAudioInfo:
@@ -651,6 +759,11 @@ class BackendManager(QObject):
     def create_output(self, driver: str = "dummy", connection: str | None = None) -> MidiOutput:
         if driver == "alsa":
             output = AlsaSequencerOutput("dmidiplayer PyQt6", parent=self)
+            if connection:
+                output.connect_to(connection)
+            return output
+        if driver == "network":
+            output = NetworkMidiOutput(parent=self)
             if connection:
                 output.connect_to(connection)
             return output
@@ -787,3 +900,726 @@ def _query_alsa_port_subscribers(
         return subscribers
     finally:
         alsa.lib.snd_seq_query_subscribe_free(query)
+
+
+# ---------------------------------------------------------------------------
+# MIDI input and streaming parser
+# ---------------------------------------------------------------------------
+
+_YAMAHA_SYSEX = 0x7E
+
+
+def event_to_midi_bytes(event: object) -> bytes:
+    """Convert a MidiEvent-like object to raw MIDI bytes for network output."""
+    if isinstance(event, (bytes, bytearray, memoryview)):
+        return bytes(event)
+    kind = getattr(event, "kind", "")
+    data = bytes(getattr(event, "data", b""))
+    channel = 0 if getattr(event, "channel", None) is None else int(getattr(event, "channel", 0))
+    statuses = {
+        "note_off": 0x80,
+        "note_on": 0x90,
+        "key_pressure": 0xA0,
+        "control_change": 0xB0,
+        "program_change": 0xC0,
+        "channel_pressure": 0xD0,
+        "pitch_bend": 0xE0,
+    }
+    if kind in statuses:
+        expected = 1 if kind in {"program_change", "channel_pressure"} else 2
+        if len(data) < expected:
+            return b""
+        return bytes([statuses[kind] | (channel & 0x0F)]) + data[:expected]
+    if kind == "sysex":
+        payload = data
+        if not payload.startswith(b"\xF0"):
+            payload = b"\xF0" + payload
+        if not payload.endswith(b"\xF7"):
+            payload += b"\xF7"
+        return payload
+    if kind in {"system_common", "system_realtime"}:
+        return data
+    return b""
+
+
+class MidiParser:
+    """Streaming MIDI parser with running status and SysEx support.
+
+    The parser accepts arbitrary byte chunks (network datagrams, serial
+    reads, or complete messages) and returns :class:`MidiEvent` objects.
+    """
+
+    def __init__(self) -> None:
+        self.reset()
+
+    def reset(self) -> None:
+        self._status: int | None = None
+        self._data = bytearray()
+        self._sysex: bytearray | None = None
+        self._system_remaining = 0
+
+    @staticmethod
+    def _channel_kind(status: int) -> str:
+        return {
+            0x80: "note_off",
+            0x90: "note_on",
+            0xA0: "key_pressure",
+            0xB0: "control_change",
+            0xC0: "program_change",
+            0xD0: "channel_pressure",
+            0xE0: "pitch_bend",
+        }.get(status & 0xF0, "channel")
+
+    def parse(self, data: bytes | bytearray | memoryview | int) -> list[MidiEvent]:
+        if isinstance(data, int):
+            raw = bytes([data & 0xFF])
+        else:
+            raw = bytes(data)
+        events: list[MidiEvent] = []
+        for byte in raw:
+            self._feed(byte, events)
+        return events
+
+    def _feed(self, byte: int, events: list[MidiEvent]) -> None:
+        if self._sysex is not None:
+            if byte >= 0xF8:
+                events.append(MidiEvent(tick=0, kind="system_realtime", data=bytes([byte])))
+                return
+            self._sysex.append(byte)
+            if byte == 0xF7:
+                events.append(MidiEvent(tick=0, kind="sysex", data=bytes(self._sysex)))
+                self._sysex = None
+                self._status = None
+            return
+
+        if byte >= 0xF8:
+            events.append(MidiEvent(tick=0, kind="system_realtime", data=bytes([byte])))
+            return
+
+        if byte == 0xF0:
+            self._sysex = bytearray([byte])
+            self._status = None
+            self._data.clear()
+            self._system_remaining = 0
+            return
+
+        if byte == 0xF7:
+            self._status = None
+            self._system_remaining = 0
+            return
+
+        if byte >= 0x80:
+            self._data.clear()
+            self._system_remaining = 0
+            if byte < 0xF0:
+                self._status = byte
+                return
+            system_lengths = {0xF1: 1, 0xF2: 2, 0xF3: 1, 0xF4: 0, 0xF5: 0, 0xF6: 0}
+            self._system_remaining = system_lengths.get(byte, 0)
+            events.append(MidiEvent(tick=0, kind="system_common", data=bytes([byte])))
+            self._status = None
+            return
+
+        if self._system_remaining:
+            self._system_remaining -= 1
+            return
+
+        if self._status is None:
+            return
+        self._data.append(byte)
+        status = self._status
+        expected = 1 if status & 0xF0 in (0xC0, 0xD0) else 2
+        if len(self._data) < expected:
+            return
+        events.append(
+            MidiEvent(
+                tick=0,
+                kind=self._channel_kind(status),
+                channel=status & 0x0F,
+                data=bytes(self._data),
+            )
+        )
+        self._data.clear()
+
+
+class MidiInput(QObject):
+    """Base class and signals for MIDI input backends."""
+
+    eventReceived = pyqtSignal(object)
+    midiNoteOff = pyqtSignal(int, int, int)
+    midiNoteOn = pyqtSignal(int, int, int)
+    midiKeyPressure = pyqtSignal(int, int, int)
+    midiController = pyqtSignal(int, int, int)
+    midiProgram = pyqtSignal(int, int)
+    midiChannelPressure = pyqtSignal(int, int)
+    midiPitchBend = pyqtSignal(int, int)
+    midiSysex = pyqtSignal(object)
+    midiSystemCommon = pyqtSignal(int)
+    midiSystemRealtime = pyqtSignal(int)
+
+    driver = ""
+
+    def __init__(self, name: str = "MIDI input", parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.name = name
+        self._thru_device: object | None = None
+        self._thru_enabled = False
+        self._parser = MidiParser()
+
+    def connections(self, advanced: bool = False) -> list[MidiConnection]:
+        del advanced
+        return []
+
+    def open(self, connection: object | None = None) -> None:
+        raise NotImplementedError
+
+    def close(self) -> None:
+        raise NotImplementedError
+
+    def connect_to(self, connection: MidiConnection | str) -> None:
+        if isinstance(connection, str):
+            candidates = [port for port in self.connections() if port.matches(connection)]
+            if not candidates:
+                raise MidiOutputError(f"No se encontro el puerto MIDI de entrada: {connection}")
+            connection = candidates[0]
+        self.open(connection)
+
+    def disconnect_from(self, connection: MidiConnection | str) -> None:
+        del connection
+        self.close()
+
+    def disconnect_all(self) -> None:
+        self.close()
+
+    def connected_connections(self) -> list[MidiConnection]:
+        current = self.current_connection()
+        return [current] if current is not None else []
+
+    def current_connection(self) -> MidiConnection | None:
+        return None
+
+    def set_midi_thru_device(self, device: object | None) -> None:
+        self._thru_device = device
+
+    def enable_midi_thru(self, enabled: bool) -> None:
+        self._thru_enabled = bool(enabled)
+
+    def is_midi_thru_enabled(self) -> bool:
+        return self._thru_enabled and self._thru_device is not None
+
+    def parse_raw(self, data: bytes | bytearray | memoryview) -> list[MidiEvent]:
+        events = self._parser.parse(data)
+        for event in events:
+            self._emit_event(event)
+        return events
+
+    def _emit_event(self, event: MidiEvent) -> None:
+        self.eventReceived.emit(event)
+        kind = event.kind
+        channel = 0 if event.channel is None else int(event.channel)
+        data = bytes(event.data)
+        if kind == "note_on" and len(data) >= 2:
+            self.midiNoteOn.emit(channel, data[0], data[1])
+        elif kind == "note_off" and len(data) >= 2:
+            self.midiNoteOff.emit(channel, data[0], data[1])
+        elif kind == "key_pressure" and len(data) >= 2:
+            self.midiKeyPressure.emit(channel, data[0], data[1])
+        elif kind == "control_change" and len(data) >= 2:
+            self.midiController.emit(channel, data[0], data[1])
+        elif kind == "program_change" and data:
+            self.midiProgram.emit(channel, data[0])
+        elif kind == "channel_pressure" and data:
+            self.midiChannelPressure.emit(channel, data[0])
+        elif kind == "pitch_bend" and len(data) >= 2:
+            value = ((data[1] << 7) | data[0]) - 8192
+            self.midiPitchBend.emit(channel, value)
+        elif kind == "sysex":
+            self.midiSysex.emit(data)
+        elif kind == "system_common" and data:
+            self.midiSystemCommon.emit(data[0])
+        elif kind == "system_realtime" and data:
+            self.midiSystemRealtime.emit(data[0])
+        if self.is_midi_thru_enabled() and self._thru_device is not None:
+            send = getattr(self._thru_device, "send_event", None)
+            if callable(send):
+                send(event)
+
+
+class DummyMidiInput(MidiInput):
+    driver = "dummy"
+
+    def __init__(self, name: str = "Dummy input", parent: QObject | None = None) -> None:
+        super().__init__(name, parent)
+        self._open = False
+        self._current: MidiConnection | None = None
+
+    def connections(self, advanced: bool = False) -> list[MidiConnection]:
+        del advanced
+        return [MidiConnection(driver="dummy", name=self.name)]
+
+    def open(self, connection: object | None = None) -> None:
+        if isinstance(connection, str):
+            connection = MidiConnection(driver="dummy", name=connection)
+        self._current = connection if isinstance(connection, MidiConnection) else MidiConnection(driver="dummy", name=self.name)
+        self._open = True
+
+    def close(self) -> None:
+        self._open = False
+        self._current = None
+
+    def current_connection(self) -> MidiConnection | None:
+        return self._current
+
+    def send_event(self, event: MidiEvent) -> None:
+        if self._open:
+            self._emit_event(event)
+
+    inject_event = send_event
+
+
+class AlsaSequencerInput(MidiInput):
+    driver = "alsa"
+
+    def __init__(self, name: str = "Drumstick Python", parent: QObject | None = None) -> None:
+        super().__init__(name, parent)
+        self._alsa = _AlsaLib()
+        self._seq = ctypes.c_void_p()
+        self._port = -1
+        self._client = -1
+        self._connected: dict[tuple[int, int], MidiConnection] = {}
+        self._current: MidiConnection | None = None
+        self._timer = QTimer(self)
+        self._timer.setInterval(10)
+        self._timer.timeout.connect(self._poll)
+        self._open_sequencer()
+
+    def _open_sequencer(self) -> None:
+        with _suppress_stderr_fd(_alsa_suppress_stderr(self._alsa)):
+            result = self._alsa.lib.snd_seq_open(
+                ctypes.byref(self._seq), b"default", SND_SEQ_OPEN_INPUT, SND_SEQ_NONBLOCK
+            )
+        if result < 0:
+            raise MidiOutputError(
+                f"No se pudo abrir ALSA sequencer para entrada: {self._alsa.error(result)}. "
+                "Revisa que /dev/snd/seq exista."
+            )
+        self._client = self._alsa.lib.snd_seq_client_id(self._seq)
+        self._alsa.lib.snd_seq_set_client_name(self._seq, self.name.encode())
+        caps = SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_WRITE
+        port_type = SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION
+        with _suppress_stderr_fd(_alsa_suppress_stderr(self._alsa)):
+            self._port = self._alsa.lib.snd_seq_create_simple_port(
+                self._seq, b"MIDI in", caps, port_type
+            )
+        if self._port < 0:
+            error = self._alsa.error(self._port)
+            self._alsa.lib.snd_seq_close(self._seq)
+            self._seq = ctypes.c_void_p()
+            raise MidiOutputError(f"No se pudo crear el puerto ALSA de entrada: {error}")
+
+    def connections(self, advanced: bool = False) -> list[MidiConnection]:
+        del advanced
+        return _list_alsa_input_ports(self._alsa, self._seq, self._client)
+
+    def open(self, connection: object | None = None) -> None:
+        if connection is not None:
+            self.connect_to(connection)
+        self._timer.start()
+
+    def connect_to(self, connection: MidiConnection | str) -> None:
+        if isinstance(connection, str):
+            candidates = [port for port in self.connections() if port.matches(connection)]
+            if not candidates:
+                raise MidiOutputError(f"No se encontro el puerto ALSA MIDI de entrada: {connection}")
+            connection = candidates[0]
+        if connection.client is None or connection.port is None:
+            raise MidiOutputError(f"Puerto ALSA invalido: {connection.name}")
+        key = (connection.client, connection.port)
+        if key in self._connected:
+            self._current = connection
+            return
+        with _suppress_stderr_fd(_alsa_suppress_stderr(self._alsa)):
+            result = self._alsa.lib.snd_seq_connect_from(
+                self._seq, self._port, connection.client, connection.port
+            )
+        if result < 0 and result != -16:
+            raise MidiOutputError(
+                f"No se pudo conectar la entrada a {connection.name}: {self._alsa.error(result)}"
+            )
+        self._connected[key] = connection
+        self._current = connection
+        self._timer.start()
+
+    def disconnect_from(self, connection: MidiConnection | str) -> None:
+        if isinstance(connection, str):
+            candidates = [port for port in self.connected_connections() if port.matches(connection)]
+            if not candidates:
+                raise MidiOutputError(f"No hay una conexion ALSA de entrada con: {connection}")
+            connection = candidates[0]
+        if connection.client is None or connection.port is None:
+            raise MidiOutputError(f"Puerto ALSA invalido: {connection.name}")
+        key = (connection.client, connection.port)
+        if key not in self._connected:
+            return
+        with _suppress_stderr_fd(_alsa_suppress_stderr(self._alsa)):
+            result = self._alsa.lib.snd_seq_disconnect_from(
+                self._seq, self._port, connection.client, connection.port
+            )
+        if result < 0 and result != -2:
+            raise MidiOutputError(
+                f"No se pudo desconectar la entrada de {connection.name}: {self._alsa.error(result)}"
+            )
+        self._connected.pop(key, None)
+        self._current = next(iter(self._connected.values()), None)
+        if self._current is None:
+            self._timer.stop()
+
+    def disconnect_all(self) -> None:
+        for connection in list(self._connected.values()):
+            self.disconnect_from(connection)
+
+    def connected_connections(self) -> list[MidiConnection]:
+        return list(self._connected.values())
+
+    def current_connection(self) -> MidiConnection | None:
+        return self._current
+
+    def close(self) -> None:
+        self._timer.stop()
+        if self._seq:
+            self.disconnect_all()
+            if self._port >= 0:
+                self._alsa.lib.snd_seq_delete_simple_port(self._seq, self._port)
+                self._port = -1
+            self._alsa.lib.snd_seq_close(self._seq)
+            self._seq = ctypes.c_void_p()
+
+    def _poll(self) -> None:
+        if not self._seq:
+            return
+        while self._alsa.lib.snd_seq_event_input_pending(self._seq, 1) > 0:
+            event_ptr = ctypes.POINTER(_SndSeqEvent)()
+            result = self._alsa.lib.snd_seq_event_input(self._seq, ctypes.byref(event_ptr))
+            if result < 0:
+                break
+            event = event_ptr.contents
+            midi_event = self._convert_event(event)
+            if midi_event is not None:
+                self._emit_event(midi_event)
+
+    @staticmethod
+    def _convert_event(event: _SndSeqEvent) -> MidiEvent | None:
+        event_type = int(event.type)
+        if event_type == SND_SEQ_EVENT_NOTEON:
+            note = event.data.note
+            return MidiEvent(tick=0, kind="note_on", channel=int(note.channel), data=bytes([note.note, note.velocity]))
+        if event_type == SND_SEQ_EVENT_NOTEOFF:
+            note = event.data.note
+            return MidiEvent(tick=0, kind="note_off", channel=int(note.channel), data=bytes([note.note, note.velocity]))
+        if event_type == SND_SEQ_EVENT_KEYPRESS:
+            note = event.data.note
+            return MidiEvent(tick=0, kind="key_pressure", channel=int(note.channel), data=bytes([note.note, note.velocity]))
+        if event_type == SND_SEQ_EVENT_CONTROLLER:
+            control = event.data.control
+            return MidiEvent(
+                tick=0,
+                kind="control_change",
+                channel=int(control.channel),
+                data=bytes([int(control.param) & 0x7F, int(control.value) & 0x7F]),
+            )
+        if event_type == SND_SEQ_EVENT_PGMCHANGE:
+            control = event.data.control
+            return MidiEvent(
+                tick=0,
+                kind="program_change",
+                channel=int(control.channel),
+                data=bytes([int(control.value) & 0x7F]),
+            )
+        if event_type == SND_SEQ_EVENT_CHANPRESS:
+            control = event.data.control
+            return MidiEvent(
+                tick=0,
+                kind="channel_pressure",
+                channel=int(control.channel),
+                data=bytes([int(control.value) & 0x7F]),
+            )
+        if event_type == SND_SEQ_EVENT_PITCHBEND:
+            control = event.data.control
+            value = (int(control.value) + 8192) & 0x3FFF
+            return MidiEvent(
+                tick=0,
+                kind="pitch_bend",
+                channel=int(control.channel),
+                data=bytes([value & 0x7F, (value >> 7) & 0x7F]),
+            )
+        if event_type == SND_SEQ_EVENT_SYSEX:
+            length = int(event.data.ext.len)
+            pointer = event.data.ext.ptr
+            if length and pointer:
+                return MidiEvent(tick=0, kind="sysex", data=ctypes.string_at(pointer, length))
+        return None
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def list_alsa_input_ports() -> list[MidiConnection]:
+    alsa = _AlsaLib()
+    seq = ctypes.c_void_p()
+    with _suppress_stderr_fd(_alsa_suppress_stderr(alsa)):
+        result = alsa.lib.snd_seq_open(ctypes.byref(seq), b"default", SND_SEQ_OPEN_INPUT, 0)
+    if result < 0:
+        raise MidiOutputError(f"No se pudo abrir ALSA sequencer: {alsa.error(result)}")
+    try:
+        client = alsa.lib.snd_seq_client_id(seq)
+        return _list_alsa_input_ports(alsa, seq, client)
+    finally:
+        alsa.lib.snd_seq_close(seq)
+
+
+def _list_alsa_input_ports(alsa: _AlsaLib, seq: ctypes.c_void_p, own_client: int) -> list[MidiConnection]:
+    client_info = ctypes.c_void_p()
+    result = alsa.lib.snd_seq_client_info_malloc(ctypes.byref(client_info))
+    if result < 0:
+        raise MidiOutputError(f"No se pudo reservar informacion de clientes ALSA: {alsa.error(result)}")
+    ports: list[MidiConnection] = []
+    try:
+        alsa.lib.snd_seq_client_info_set_client(client_info, -1)
+        while alsa.lib.snd_seq_query_next_client(seq, client_info) >= 0:
+            client = alsa.lib.snd_seq_client_info_get_client(client_info)
+            if client == own_client:
+                continue
+            client_name = _decode_alsa_string(alsa.lib.snd_seq_client_info_get_name(client_info))
+            ports.extend(_list_client_input_ports(alsa, seq, client, client_name))
+    finally:
+        alsa.lib.snd_seq_client_info_free(client_info)
+    return ports
+
+
+def _list_client_input_ports(
+    alsa: _AlsaLib, seq: ctypes.c_void_p, client: int, client_name: str
+) -> list[MidiConnection]:
+    port_info = ctypes.c_void_p()
+    result = alsa.lib.snd_seq_port_info_malloc(ctypes.byref(port_info))
+    if result < 0:
+        raise MidiOutputError(f"No se pudo reservar informacion de puertos ALSA: {alsa.error(result)}")
+    ports: list[MidiConnection] = []
+    try:
+        alsa.lib.snd_seq_port_info_set_client(port_info, client)
+        alsa.lib.snd_seq_port_info_set_port(port_info, -1)
+        while alsa.lib.snd_seq_query_next_port(seq, port_info) >= 0:
+            capability = alsa.lib.snd_seq_port_info_get_capability(port_info)
+            required = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ
+            if capability & required != required:
+                continue
+            port = alsa.lib.snd_seq_port_info_get_port(port_info)
+            port_name = _decode_alsa_string(alsa.lib.snd_seq_port_info_get_name(port_info))
+            ports.append(
+                MidiConnection(
+                    driver="alsa",
+                    name=f"{client}:{port} {client_name}: {port_name}",
+                    client=client,
+                    port=port,
+                    client_name=client_name,
+                    port_name=port_name,
+                    capability=capability,
+                )
+            )
+    finally:
+        alsa.lib.snd_seq_port_info_free(port_info)
+    return ports
+
+
+class NetworkMidiInput(MidiInput):
+    driver = "network"
+    STR_ADDRESS_IPV4 = "225.0.0.37"
+    STR_ADDRESS_IPV6 = "ff12::37"
+    MULTICAST_PORT = 21928
+    LAST_PORT = 21948
+
+    def __init__(self, name: str = "MIDI In", parent: QObject | None = None) -> None:
+        super().__init__(name, parent)
+        self._ipv6 = False
+        self._group = QHostAddress(self.STR_ADDRESS_IPV4)
+        self._interface: QNetworkInterface | None = None
+        self._socket: QUdpSocket | None = None
+        self._current: MidiConnection | None = None
+
+    def initialize(self, settings: object | None = None, *, ipv6: bool | None = None, address: str | None = None, interface: str | None = None) -> None:
+        if settings is not None:
+            group = "Network"
+            getter = getattr(settings, "value", None)
+            if callable(getter):
+                ipv6 = bool(getter(f"{group}/ipv6", ipv6 or False))
+                address = str(getter(f"{group}/address", address or "")) or address
+                interface = str(getter(f"{group}/interface", interface or "")) or interface
+        if ipv6 is not None:
+            self._ipv6 = bool(ipv6)
+        if address:
+            self._group = QHostAddress(address)
+        elif ipv6 is not None:
+            self._group = QHostAddress(self.STR_ADDRESS_IPV6 if self._ipv6 else self.STR_ADDRESS_IPV4)
+        if interface:
+            self._interface = QNetworkInterface.interfaceFromName(interface)
+
+    def connections(self, advanced: bool = False) -> list[MidiConnection]:
+        del advanced
+        return [
+            MidiConnection(driver="network", name=str(port), port=port, port_name="MIDI In")
+            for port in range(self.MULTICAST_PORT, self.LAST_PORT)
+        ]
+
+    def open(self, connection: object | None = None) -> None:
+        if isinstance(connection, str):
+            candidates = [port for port in self.connections() if port.matches(connection)]
+            if not candidates:
+                raise MidiOutputError(f"No se encontro el puerto de red MIDI: {connection}")
+            connection = candidates[0]
+        if connection is None:
+            connection = MidiConnection(driver="network", name=str(self.MULTICAST_PORT), port=self.MULTICAST_PORT)
+        port = getattr(connection, "port", None)
+        if port is None:
+            try:
+                port = int(str(getattr(connection, "name", connection)))
+            except (TypeError, ValueError):
+                port = self.MULTICAST_PORT
+        socket = QUdpSocket(self)
+        bind_mode = QUdpSocket.BindFlag.ShareAddress
+        result = socket.bind(
+            QHostAddress.SpecialAddress.AnyIPv6 if self._ipv6 else QHostAddress.SpecialAddress.AnyIPv4,
+            int(port),
+            bind_mode,
+        )
+        if not result:
+            raise MidiOutputError(f"No se pudo enlazar el puerto UDP MIDI: {socket.errorString()}")
+        if self._interface is not None and self._interface.isValid():
+            joined = socket.joinMulticastGroup(self._group, self._interface)
+        else:
+            joined = socket.joinMulticastGroup(self._group)
+        if not joined:
+            socket.close()
+            raise MidiOutputError(f"No se pudo unirse al grupo multicast MIDI: {socket.errorString()}")
+        self._socket = socket
+        self._current = connection
+        socket.readyRead.connect(self._read_pending)
+
+    def _read_pending(self) -> None:
+        if self._socket is None:
+            return
+        while self._socket.hasPendingDatagrams():
+            datagram = self._socket.receiveDatagram()
+            for event in self._parser.parse(bytes(datagram.data())):
+                self._emit_event(event)
+
+    def close(self) -> None:
+        if self._socket is not None:
+            self._socket.close()
+            self._socket.deleteLater()
+            self._socket = None
+        self._current = None
+
+    def current_connection(self) -> MidiConnection | None:
+        return self._current
+
+
+class NetworkMidiOutput(MidiOutputCompat, QObject):
+    eventSent = pyqtSignal(object)
+    driver = "network"
+    STR_ADDRESS_IPV4 = NetworkMidiInput.STR_ADDRESS_IPV4
+    STR_ADDRESS_IPV6 = NetworkMidiInput.STR_ADDRESS_IPV6
+    MULTICAST_PORT = NetworkMidiInput.MULTICAST_PORT
+    LAST_PORT = NetworkMidiInput.LAST_PORT
+
+    def __init__(self, name: str = "MIDI Out", parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self.name = name
+        self._ipv6 = False
+        self._group = QHostAddress(self.STR_ADDRESS_IPV4)
+        self._interface: QNetworkInterface | None = None
+        self._socket: QUdpSocket | None = None
+        self._current: MidiConnection | None = None
+        self._port = 0
+
+    def initialize(self, settings: object | None = None, *, ipv6: bool | None = None, address: str | None = None, interface: str | None = None) -> None:
+        if settings is not None:
+            getter = getattr(settings, "value", None)
+            if callable(getter):
+                ipv6 = bool(getter("Network/ipv6", ipv6 or False))
+                address = str(getter("Network/address", address or "")) or address
+                interface = str(getter("Network/interface", interface or "")) or interface
+        if ipv6 is not None:
+            self._ipv6 = bool(ipv6)
+        if address:
+            self._group = QHostAddress(address)
+        elif ipv6 is not None:
+            self._group = QHostAddress(self.STR_ADDRESS_IPV6 if self._ipv6 else self.STR_ADDRESS_IPV4)
+        if interface:
+            self._interface = QNetworkInterface.interfaceFromName(interface)
+
+    def connections(self, advanced: bool = False) -> list[MidiConnection]:
+        del advanced
+        return [
+            MidiConnection(driver="network", name=str(port), port=port, port_name="MIDI Out")
+            for port in range(self.MULTICAST_PORT, self.LAST_PORT)
+        ]
+
+    def open(self, connection: object | None = None) -> None:
+        if isinstance(connection, str):
+            candidates = [port for port in self.connections() if port.matches(connection)]
+            if not candidates:
+                raise MidiOutputError(f"No se encontro el puerto de red MIDI: {connection}")
+            connection = candidates[0]
+        if connection is None:
+            connection = MidiConnection(driver="network", name=str(self.MULTICAST_PORT), port=self.MULTICAST_PORT)
+        port = getattr(connection, "port", None)
+        if port is None:
+            try:
+                port = int(str(getattr(connection, "name", connection)))
+            except (TypeError, ValueError):
+                port = self.MULTICAST_PORT
+        socket = QUdpSocket(self)
+        if not socket.bind(
+            QHostAddress.SpecialAddress.AnyIPv6 if self._ipv6 else QHostAddress.SpecialAddress.AnyIPv4, 0
+        ):
+            raise MidiOutputError(f"No se pudo enlazar el socket UDP MIDI: {socket.errorString()}")
+        socket.setSocketOption(QAbstractSocket.SocketOption.MulticastTtlOption, 1)
+        if self._interface is not None and self._interface.isValid():
+            socket.setMulticastInterface(self._interface)
+        self._socket = socket
+        self._port = int(port)
+        self._current = connection
+
+    def close(self) -> None:
+        if self._socket is not None:
+            self._socket.close()
+            self._socket.deleteLater()
+            self._socket = None
+        self._current = None
+
+    def current_connection(self) -> MidiConnection | None:
+        return self._current
+
+    def connect_to(self, connection: MidiConnection | str) -> None:
+        self.open(connection)
+
+    def send_event(self, event: object) -> None:
+        if self._socket is None:
+            return
+        data = event_to_midi_bytes(event)
+        if data:
+            self._socket.writeDatagram(data, self._group, self._port)
+            self.eventSent.emit(event)
+
+    def all_notes_off(self) -> None:
+        for channel in range(MIDI_STD_CHANNELS):
+            self.send_event(MidiEvent(tick=0, kind="control_change", channel=channel, data=bytes([123, 0])))
+            self.send_event(MidiEvent(tick=0, kind="control_change", channel=channel, data=bytes([120, 0])))
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass

@@ -496,6 +496,15 @@ class MidiFile:
         ticks = (self.division * signature.numerator * 4) // signature.denominator
         return max(1, ticks)
 
+    def write(self, file_name: str | Path) -> Path:
+        """Write this file as a Standard MIDI File."""
+        return write_smf(self, file_name)
+
+    def write_to_file(self, file_name: str | Path) -> Path:
+        return self.write(file_name)
+
+    writeToFile = write_to_file
+
 
 class _Reader:
     def __init__(self, data: bytes) -> None:
@@ -2204,3 +2213,139 @@ def _smpte_microseconds_to_tick(division: int, microseconds: int) -> int:
     if frames_per_second <= 0 or ticks_per_frame <= 0:
         raise MidiFileError("Invalid SMPTE MIDI division")
     return int((microseconds * frames_per_second * ticks_per_frame) / 1_000_000)
+
+
+def _encode_varlen(value: int) -> bytes:
+    if value < 0:
+        raise MidiFileError("MIDI delta time cannot be negative")
+    result = bytearray([value & 0x7F])
+    value >>= 7
+    while value:
+        result.append((value & 0x7F) | 0x80)
+        value >>= 7
+    result.reverse()
+    return bytes(result)
+
+
+_CHANNEL_EVENT_STATUS = {
+    "note_off": 0x80,
+    "note_on": 0x90,
+    "key_pressure": 0xA0,
+    "control_change": 0xB0,
+    "program_change": 0xC0,
+    "channel_pressure": 0xD0,
+    "pitch_bend": 0xE0,
+}
+_CHANNEL_EVENT_LENGTHS = {
+    "note_off": 2,
+    "note_on": 2,
+    "key_pressure": 2,
+    "control_change": 2,
+    "program_change": 1,
+    "channel_pressure": 1,
+    "pitch_bend": 2,
+}
+
+
+def _serialize_track(track: MidiTrack, track_number: int) -> bytes:
+    events = list(track.events)
+
+    # Keep the human-readable track/instrument names if the caller built a
+    # MidiTrack without creating the corresponding meta events.
+    has_name = any(event.kind == "meta" and event.meta_type == 0x03 for event in events)
+    has_instrument = any(event.kind == "meta" and event.meta_type == 0x04 for event in events)
+    if track.name and not has_name:
+        events.append(
+            MidiEvent(
+                tick=0,
+                kind="meta",
+                track=track_number,
+                data=track.name.encode("utf-8"),
+                meta_type=0x03,
+            )
+        )
+    if track.instrument_name and not has_instrument:
+        events.append(
+            MidiEvent(
+                tick=0,
+                kind="meta",
+                track=track_number,
+                data=track.instrument_name.encode("utf-8"),
+                meta_type=0x04,
+            )
+        )
+
+    # A track must end with exactly one End Of Track meta event.  Keep the
+    # original EOT tick when it is longer than the last event (trailing
+    # silence is meaningful), then place the single EOT after the events.
+    end_tick = max((event.tick for event in events), default=0)
+    events = [event for event in events if not (event.kind == "meta" and event.meta_type == 0x2F)]
+    events.sort(key=lambda event: event.tick)
+    events.append(MidiEvent(tick=end_tick, kind="meta", track=track_number, data=b"", meta_type=0x2F))
+
+    payload = bytearray()
+    previous_tick = 0
+    for event in events:
+        tick = max(previous_tick, int(event.tick))
+        payload.extend(_encode_varlen(tick - previous_tick))
+        previous_tick = tick
+        if event.kind == "meta":
+            if event.meta_type is None:
+                raise MidiFileError("MIDI meta event has no type")
+            payload.extend((0xFF, int(event.meta_type) & 0x7F))
+            payload.extend(_encode_varlen(len(event.data)))
+            payload.extend(event.data)
+        elif event.kind == "sysex":
+            payload.append(0xF0)
+            payload.extend(_encode_varlen(len(event.data)))
+            payload.extend(event.data)
+        elif event.kind in _CHANNEL_EVENT_STATUS:
+            channel = 0 if event.channel is None else int(event.channel)
+            if not 0 <= channel <= 15:
+                raise MidiFileError("MIDI channel out of range")
+            expected = _CHANNEL_EVENT_LENGTHS[event.kind]
+            if len(event.data) < expected:
+                raise MidiFileError(f"MIDI {event.kind} event has insufficient data")
+            payload.append(_CHANNEL_EVENT_STATUS[event.kind] | channel)
+            payload.extend(event.data[:expected])
+        else:
+            raise MidiFileError(f"Unsupported MIDI event kind: {event.kind}")
+    return bytes(payload)
+
+
+def write_smf(midi: MidiFile, file_name: str | Path) -> Path:
+    """Write a :class:`MidiFile` to an SMF file and return its path.
+
+    The writer emits format 0 or 1 files, preserves channel events, SysEx,
+    text/meta events (including lyrics, tempo, time/key signatures, markers),
+    and guarantees a final End Of Track event per track.
+    """
+    if midi.division <= 0 or midi.division > 0xFFFF:
+        raise MidiFileError("Invalid MIDI division")
+    if not midi.tracks:
+        midi.tracks.append(MidiTrack())
+    if midi.format not in (0, 1, 2):
+        raise MidiFileError(f"Unsupported SMF format: {midi.format}")
+    header = struct.pack(">HHH", int(midi.format), len(midi.tracks), int(midi.division))
+    payload = bytearray()
+    payload.extend(b"MThd")
+    payload.extend(struct.pack(">I", len(header)))
+    payload.extend(header)
+    for number, track in enumerate(midi.tracks):
+        track_payload = _serialize_track(track, number)
+        payload.extend(b"MTrk")
+        payload.extend(struct.pack(">I", len(track_payload)))
+        payload.extend(track_payload)
+    path = Path(file_name)
+    path.write_bytes(bytes(payload))
+    return path
+
+
+def read_wrk(file_name: str | Path) -> MidiFile:
+    """Read a Cakewalk WRK file (alias emphasising the input format)."""
+    return read_smf(file_name)
+
+
+def read_rmid(file_name: str | Path) -> MidiFile:
+    """Read a RIFF RMID file (alias emphasising the input format)."""
+    return read_smf(file_name)

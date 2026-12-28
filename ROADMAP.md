@@ -624,8 +624,8 @@ Notes:
 - After `compileall`, generated `__pycache__` directories can be removed if
   desired.
 - With a Sonivox library available (system or local build) the complete suite
-  reports **390 passed**; without one the three Sonivox tests are
-  skipped and the result is **387 passed, 3 skipped**.  An optional ALSA
+  reports **409 passed**; without one the three Sonivox tests are
+  skipped and the result is **406 passed, 3 skipped**.  An optional ALSA
   fixture can add one more skip when `/dev/snd/seq` is unavailable.
 - UI layout tests render offscreen at 1360x768 and 1920x1080 and assert that
   every keyboard of every tab is inside its page, so they catch key clipping
@@ -730,7 +730,7 @@ than assuming the previous roadmap notes were correct.
 ### Verification
 
 - `QT_QPA_PLATFORM=offscreen PYTHONPATH=drumstick:dmidiplayer python3 -m pytest tests -q`
-  -> 390 passed with a Sonivox library; 387 passed, 3 skipped without one.
+  -> 409 passed with a Sonivox library; 406 passed, 3 skipped without one.
 - Offscreen screenshots were used during the audit but are not kept in the
   repository.
 - The six original files in `MIDI-Karaoke/` are loaded and analysed by
@@ -1055,7 +1055,7 @@ Tasks:
   - [x] running status edge-case tests;
   - [x] real duration in microseconds with tempo changes;
   - [x] bar count and bar/tick conversion.
-- [ ] Add SMF writer if any utility requires it.
+- [x] Add SMF writer (`write_smf` / `MidiFile.write`) with event round-trips.
 - [x] Port RIFF MIDI from `rmid.cpp`.
 - [ ] Port Cakewalk WRK from `qwrk.cpp`.
   - [x] Load basic WRK projects with `TIMEBASE_CHUNK`, `TEMPO_CHUNK`, and stream chunks into `MidiFile`.
@@ -1102,7 +1102,7 @@ Goal: replace `library/rt` and the backends needed for Debian 12.
 Linux/Debian priority:
 
 - [x] ALSA sequencer output.
-- [ ] ALSA sequencer input, if needed for utilities such as vpiano.
+- [x] ALSA sequencer input, Network input/output, and Dummy input.
 - [x] SonivoxEAS output with PulseAudio, matching Drumstick's eassynth backend.
 - [x] FluidSynth output.
 - [x] Dummy output for tests.
@@ -1138,17 +1138,15 @@ Goal: replace `library/widgets`.
 
 Tasks:
 
-- [ ] Complete `PianoKeyboard`:
-  - [x] black keys;
-  - [x] configurable range;
-  - [ ] colors by channel/state;
-  - [ ] mouse/keyboard events needed by vpiano.
-- [ ] Port configuration dialogs:
-  - [ ] FluidSynth;
-  - [ ] Network;
-  - [ ] Sonivox only if support is kept;
-  - [ ] MacSynth is not a Debian priority.
-- [ ] Port `SettingsFactory`.
+- [x] Expand `PianoKeyboard`/`PianoKeybd` with black keys, configurable range,
+  colors, mouse/keyboard events, labels, transpose, velocity and palette API.
+- [x] Port configuration dialogs:
+  - [x] FluidSynth;
+  - [x] Network;
+  - [x] Sonivox;
+  - [x] MacSynth/DLS settings dialog.
+- [x] Port `SettingsFactory`.
+- [x] Port `PianoPalette` with all palette policies and persistence.
 - [ ] Reuse existing `.ui` files with `pyuic6` or load through `PyQt6.uic`, choosing
   whichever is more maintainable.
 

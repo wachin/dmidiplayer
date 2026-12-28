@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from .rt import MidiConnection, MidiOutputError
+from .rt import MidiConnection, MidiOutputCompat, MidiOutputError
 
 FLUID_OK = 0
 CHANNEL_TYPE_MELODIC = 0
@@ -168,7 +168,7 @@ class _FluidSynthLib:
         lib.fluid_preset_get_num.restype = ctypes.c_int
 
 
-class FluidSynthOutput(QObject):
+class FluidSynthOutput(MidiOutputCompat, QObject):
     """A self-contained FluidSynth MIDI output, like Drumstick's backend."""
 
     eventSent = pyqtSignal(object)

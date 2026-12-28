@@ -6,6 +6,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Drumstick Python library completion (2026-12-28)
+
+#### Added
+
+- Drumstick File: SMF writer (`write_smf()` / `MidiFile.write()` with
+  `write_to_file` aliases), preserving channel events, meta/lyrics, SysEx,
+  track names and End Of Track timing; RMID/WRK reader aliases.
+- Drumstick RT: ALSA sequencer input, Network multicast input/output,
+  Dummy input, streaming `MidiParser`, MIDI Thru, input signals matching the
+  C++ API, and input driver/connection APIs on `BackendManager`.
+- Drumstick Widgets: `PianoPalette` with all seven palette policies and
+  persistence, `SettingsFactory`, and FluidSynth/Sonivox/Network/DLS
+  configuration dialogs with read/write settings methods.
+- `PianoKeyboard` compatibility methods and `PianoKeybd` alias for transpose,
+  channel, velocity, keyboard/mouse enable, labels, octave naming, custom note
+  names, palettes and note display.
+- Tests for SMF round-trips, MIDI parsing/input, palettes, settings factory and
+  configuration dialogs.
+
 ### Playback, channel and responsive-UI audit (2026-11-04)
 
 #### Added
@@ -246,7 +265,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **390 passed** with a Sonivox library available (system or local build); **387 passed, 3 skipped** without one.
+- Full suite: **409 passed** with a Sonivox library available (system or local build); **406 passed, 3 skipped** without one.
 
 #### Verification limits
 

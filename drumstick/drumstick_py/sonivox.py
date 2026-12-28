@@ -20,7 +20,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from .rt import MidiConnection, MidiOutputError
+from .rt import MidiConnection, MidiOutputCompat, MidiOutputError
 
 # EAS result / constants
 EAS_SUCCESS = 0
@@ -209,7 +209,7 @@ class _PulseLib:
         lib.pa_simple_free.restype = None
 
 
-class SonivoxOutput(QObject):
+class SonivoxOutput(MidiOutputCompat, QObject):
     """SonivoxEAS output, matching Drumstick's eassynth backend."""
 
     eventSent = pyqtSignal(object)

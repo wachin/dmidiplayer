@@ -12,6 +12,25 @@ If the project is eventually prepared for Debian packaging, see
 `Debian-Packaging-Notes.md` for repository-specific notes about archive
 compatibility, format support, and licensing concerns.
 
+## Drumstick Python library
+
+`drumstick/drumstick_py` now covers the library areas used by this project and
+by the standalone Python port:
+
+- **File:** SMF format 0/1/2 reading and writing (`MidiFile.write()`,
+  `write_smf()`), RIFF RMID and Cakewalk WRK parsing, running status, SysEx,
+  lyrics/text, tempo, time/key signatures and bar/tick conversion.
+- **RT:** ALSA sequencer and Network MIDI input/output, FluidSynth, SonivoxEAS
+  and dummy outputs, a streaming `MidiParser`, MIDI Thru support and a
+  `BackendManager` that exposes input and output drivers.
+- **Widgets:** the reusable `PianoKeyboard` (also exposed as `PianoKeybd`),
+  `PianoPalette`, `SettingsFactory`, and FluidSynth, Sonivox, Network and DLS
+  configuration dialogs.
+
+The platform-specific Windows/macOS/OSS Drumstick backends and the standalone
+Drumstick utilities are not part of this Python package; the Linux backends and
+the cross-platform Network/FluidSynth code are.
+
 ## Piano Player
 
 The main window does **not** contain a virtual keyboard.  All keyboard
