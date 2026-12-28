@@ -808,6 +808,89 @@ class AppPlaylistTest(unittest.TestCase):
             self.assertTrue(window.stop_action.isEnabled())
             self.assertEqual(window.event_label.text(), "MIDI output: Dummy output")
 
+    def test_default_window_surface_is_compact_and_advanced_controls_hidden(self) -> None:
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([])
+            window.show()
+            self.app.processEvents()
+
+            self.assertFalse(window.rhythm_action.isChecked())
+            self.assertTrue(window.rhythm_view.isHidden())
+            self.assertTrue(window.advanced_playback_panel.isHidden())
+            self.assertTrue(window.file_summary_row.isHidden())
+            self.assertTrue(window.time_label.isHidden())
+            self.assertTrue(window.event_label.isHidden())
+            self.assertFalse(window.title_label.isVisible())
+            self.assertFalse(window.loop_check.isHidden())
+            self.assertFalse(window.master_volume_slider.isHidden())
+            self.assertFalse(window.now_playing_label.isHidden())
+
+            window.more_controls_button.setChecked(True)
+            self.app.processEvents()
+            self.assertFalse(window.advanced_playback_panel.isHidden())
+            self.assertEqual(window.more_controls_button.text(), "Fewer controls")
+
+            window.more_controls_button.setChecked(False)
+            self.app.processEvents()
+            self.assertTrue(window.advanced_playback_panel.isHidden())
+            self.assertEqual(window.more_controls_button.text(), "More controls")
+
+    def test_long_dynamic_labels_do_not_expand_the_window(self) -> None:
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([])
+            window.show()
+            window.resize(900, 520)
+            self.app.processEvents()
+            before = (window.width(), window.height())
+
+            window.now_playing_label.setText("A very long song title " * 1000)
+            window.title_label.setText("Technical details " * 1000)
+            window.event_label.setText("sysex " + "ab " * 5000)
+            window.time_label.setText("00:00 / 99:99 - 999 BPM - Bar 999/999")
+            self.app.processEvents()
+
+            self.assertEqual((window.width(), window.height()), before)
+            self.assertLess(window.minimumSizeHint().width(), 1000)
+
+    def test_oversized_saved_window_is_clamped_to_the_screen(self) -> None:
+        FakeSettings.window_geometry_value = (0, 0, 20000, 20000)
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([])
+            screen = QApplication.primaryScreen()
+            assert screen is not None
+            available = screen.availableGeometry()
+            self.assertLessEqual(window.width(), available.width())
+            self.assertLessEqual(window.height(), available.height())
+
+    def test_reset_window_size_restores_a_screen_safe_size(self) -> None:
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([])
+            window.resize(1600, 1000)
+            self.app.processEvents()
+
+            window.reset_window_size_action.trigger()
+            self.app.processEvents()
+
+            screen = QApplication.primaryScreen()
+            assert screen is not None
+            available = screen.availableGeometry()
+            self.assertLessEqual(window.width(), available.width())
+            self.assertLessEqual(window.height(), available.height())
+            self.assertLessEqual(window.width(), 900)
+            self.assertLessEqual(window.height(), 520)
+
     def test_portable_settings_path_defaults_to_launcher_directory(self) -> None:
         path = portable_settings_path(None, "/opt/dmidiplayer/dmidiplayer-py")
 
@@ -886,7 +969,7 @@ class AppPlaylistTest(unittest.TestCase):
             self.assertEqual(window.volume_control.value(), 55)
             self.assertEqual(window.transport_volume_label.text(), "55%")
 
-    def test_transport_deck_buttons_reuse_main_actions(self) -> None:
+    def test_toolbar_and_loop_control_reuse_main_actions(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             first = Path(tmpdir, "first.mid")
             second = Path(tmpdir, "second.mid")
@@ -902,26 +985,20 @@ class AppPlaylistTest(unittest.TestCase):
                 window.add_file(str(second))
                 window.load_file(str(first))
 
-                next_button = window.findChild(QToolButton, "transport_next_button")
-                previous_button = window.findChild(QToolButton, "transport_previous_button")
-                loop_button = window.findChild(QToolButton, "transport_loop_button")
+                self.assertIn(window.next_action, window.playback_toolbar.actions())
+                self.assertIn(window.previous_action, window.playback_toolbar.actions())
 
-                self.assertIsNotNone(next_button)
-                self.assertIsNotNone(previous_button)
-                self.assertIsNotNone(loop_button)
-
-                next_button.click()
+                window.next_action.trigger()
                 self.assertEqual(window.playlist.currentRow(), 1)
 
-                previous_button.click()
+                window.previous_action.trigger()
                 self.assertEqual(window.playlist.currentRow(), 0)
 
-                loop_button.setChecked(True)
-                self.assertTrue(window.loop_check.isChecked())
+                window.loop_check.setChecked(True)
                 self.assertTrue(window.player.loop_enabled)
 
                 window.loop_check.setChecked(False)
-                self.assertFalse(loop_button.isChecked())
+                self.assertFalse(window.player.loop_enabled)
 
     def test_rhythm_view_updates_with_bar_and_beat(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

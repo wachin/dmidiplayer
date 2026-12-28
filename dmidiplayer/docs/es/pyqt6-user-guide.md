@@ -6,20 +6,17 @@ existe hoy.
 
 ## Ventana principal
 
-La ventana principal está dividida en dos áreas:
+La ventana principal está dividida en dos paneles:
 
-- `List`: la lista de reproducción. Muestra los archivos MIDI en cola.
-- Área de reproducción: información de la canción, deslizador de posición,
-  controles de reproducción, panel de ritmo, fila de destino MIDI, teclado
-  visual y texto de estado.
+- `Playlist` a la izquierda: los archivos MIDI en cola.
+- Reproductor a la derecha: título de la canción, deslizador de posición,
+  tiempo transcurrido/total, `Loop`, `Volume` y el botón `More controls`.
 
-En la parte superior del área de reproducción también hay un panel de resumen
-de transporte con:
-
-- un reloj grande de tiempo actual
-- `Tempo` en vivo
-- `Volume` en vivo
-- `Pitch` en vivo
+La barra de herramientas superior es el transporte principal: `Open`,
+`Previous`, `Play`, `Pause`, `Stop` y `Next`. La superficie normal del
+reproductor evita duplicar los controles de tono, tempo, canal de percusión,
+salto de compás y destino MIDI. Esas opciones avanzadas están en `More
+controls` o en los menús.
 
 Si todavía no hay un archivo cargado, la ventana inicia vacía y espera a que
 abras un archivo MIDI o una lista `.lst`.
@@ -49,7 +46,7 @@ abras un archivo MIDI o una lista `.lst`.
 - `Next`: carga la siguiente entrada de la lista.
 - `Bar -`: salta al comienzo del compás anterior.
 - `Bar +`: salta al comienzo del compás siguiente.
-- `Go`: salta al compás indicado en el control `Jump bar`.
+- `Go`: salta al compás indicado en el control `Jump bar` de `More controls`.
 - `Repeat Playlist`: al llegar a la última canción, continúa desde la primera.
 - `Shuffle Playlist`: elige la siguiente canción al azar en vez de seguir el
   orden normal.
@@ -63,8 +60,9 @@ abras un archivo MIDI o una lista `.lst`.
 - `Channels`: abre la ventana de canales, actividad y volumen.
 - `Piano Player`: abre los teclados de Piano Player.
 - `Lyrics`: abre la ventana de texto y letras de la canción actual.
-- `Rhythm`: muestra u oculta el panel de ritmo.
+- `Rhythm`: muestra u oculta el panel opcional de ritmo (oculto por omisión).
 - `Toolbar`: muestra u oculta la barra de herramientas.
+- `Reset Window Size`: restaura el tamaño compacto de la ventana (`Ctrl+0`).
 - `Status bar`: muestra u oculta la barra de estado.
 
 El menú `Window` ya no existe: las ventanas auxiliares están en `View`, y la
@@ -104,7 +102,7 @@ hay archivos cargados.
 
 ## Área de lista
 
-La `List` de la izquierda es la lista de reproducción actual.
+La `Playlist` de la izquierda es la lista de reproducción actual.
 
 - Un clic selecciona una fila.
 - Doble clic carga esa canción.
@@ -128,65 +126,56 @@ indica que hay cambios sin guardar.
 
 ## Información de la canción
 
-La línea de texto encima del deslizador de posición muestra un resumen del
-archivo cargado:
-
-- título del archivo
-- formato MIDI
-- número de pistas
-- longitud total en ticks
-- duración aproximada en segundos
+El título grande de la parte superior del reproductor muestra la canción
+cargada. Los detalles técnicos y los metadatos MIDI completos siguen
+disponibles en el tooltip; la ventana normal ya no repite formato, número de
+pistas, ticks y duración en una segunda línea.
 
 ## Deslizador de posición y línea de tiempo
 
-El deslizador horizontal muestra la posición actual de reproducción.
+El deslizador horizontal muestra la posición actual. Arrástralo para buscar.
 
-- Puedes arrastrarlo para buscar otro punto dentro de la canción.
-- La línea debajo muestra:
-  - tiempo actual
-  - tiempo total
-  - BPM efectivo
-  - compás actual y total de compases
+La línea de tiempo muestra:
 
-## Controles de reproducción en el panel principal
+- tiempo actual, por ejemplo `00:12`
+- duración total, por ejemplo `04:29`
 
-La primera fila contiene:
+La información detallada de BPM y compases está en el panel opcional de ritmo.
 
-- `Pitch`: transpone la canción entre `-12` y `+12` semitonos.
-- `0`: restablece el tono normal.
-- `Drums`: elige qué canal MIDI se tratará como percusión y no se transpondrá.
-- `Tempo`: escala la velocidad entre `50%` y `200%`.
-- `100%` junto a `Tempo`: restablece la velocidad normal.
-- `Volume`: escala el volumen MIDI CC7 entre `0%` y `200%`.
-- `100%` junto a `Volume`: restablece el volumen normal.
-- `Bar -`: salta al compás anterior.
-- `Bar +`: salta al compás siguiente.
+## Controles principales de reproducción
 
-## Controles de salto y bucle
+La barra de herramientas contiene `Previous`, `Next`, `Play`, `Pause` y
+`Stop`. Debajo, el reproductor compacto muestra `Loop`, el deslizador de
+`Volume` general y `More controls`:
 
-La segunda fila contiene:
+- `Previous` / `Next`: cambian de entrada en la lista.
+- `Play` / `Pause` / `Stop`: controlan la reproducción.
+- `Loop`: repite el rango de bucle actual. Por omisión, toda la canción.
+- `Volume`: volumen maestro de `0%` a `200%`.
+- `More controls`: muestra u oculta las opciones avanzadas.
 
-- `Jump bar`: elige el compás de destino.
-- `Go`: salta directamente al compás elegido.
-- `Loop`: activa o desactiva el bucle.
-- `Start bar`: primer compás del bucle.
-- `End bar`: último compás del bucle.
+## Controles avanzados de reproducción
 
-Cuando `Loop` está activado, la reproducción repite el rango entre `Start bar`
-y `End bar`.
+`More controls` está contraído por omisión. Contiene:
+
+- `Pitch`: transpone entre `-12` y `+12` semitonos, con botón de reinicio.
+- `Drums`: elige el canal MIDI tratado como percusión y no transpuesto.
+- `Tempo`: escala la velocidad entre `50%` y `200%`, con reinicio.
+- `Jump bar` y `Go`: saltan a un compás concreto.
+- `Start` / `End`: primer y último compás del rango de bucle.
+
+`Bar -` y `Bar +` siguen disponibles en el menú `Playback`.
 
 ## Panel de ritmo
 
-El panel de ritmo muestra información musical en tiempo real:
+El panel de ritmo está oculto por omisión para mantener compacta la ventana.
+Actívalo desde `View -> Rhythm` si quieres ver información musical en vivo:
 
 - compás activo, por ejemplo `4/4`
 - número de compás actual
 - número de pulso actual
 - BPM actual
 - una tira de pulsos donde el pulso activo queda resaltado
-
-Este panel se actualiza durante la reproducción y también cuando haces una
-búsqueda manual.
 
 ## Ventana de canales
 
@@ -319,22 +308,25 @@ Durante la reproduccion, las lineas visibles se resaltan por estado: las lineas
 anteriores se atenúan, la linea actual se enfatiza y las siguientes quedan
 faciles de distinguir.
 
-## Fila de destino MIDI
+## Destino MIDI
 
-Esta fila controla a dónde se envían los eventos MIDI:
+La salida MIDI se configura desde el menú `Tools`, no desde una fila permanente
+del reproductor:
 
-- `MIDI destination`: elige un puerto de salida detectado.
+- `Connections...`: elige el driver y el destino de salida.
+- `Use QSynth (ALSA)`: cambia a ALSA y conecta con QSynth/FluidSynth.
 - `Refresh MIDI Destinations`: vuelve a buscar puertos.
-- `Connect MIDI Destination`: conecta el puerto elegido.
-- `Disconnect MIDI Destinations`: desconecta todos los puertos conectados.
+- `Connect MIDI Destination` / `Disconnect MIDI Destinations`: gestionan la
+  conexión seleccionada.
 
 Recuerda que un reproductor MIDI envía eventos MIDI, no audio. Todavía hace
 falta un sintetizador software o hardware conectado para escuchar sonido.
 
 ## Vista de teclado
 
-La vista de teclado resalta las notas mientras se reproducen. Es una referencia
-visual compacta de la actividad de notas.
+La ventana principal no muestra un teclado virtual. La actividad de notas está
+disponible en `View -> Channels` (barras de nivel) y `View -> Piano Player`
+(teclados por canal).
 
 ## Barra de estado
 

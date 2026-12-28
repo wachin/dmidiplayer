@@ -235,5 +235,45 @@
       <source>MIDI output</source>
       <translation>Salida MIDI</translation>
     </message>
+    <message>
+      <source>Playlist</source>
+      <translation>Lista de reproducción</translation>
+    </message>
+    <message>
+      <source>Volume</source>
+      <translation>Volumen</translation>
+    </message>
+    <message>
+      <source>More controls</source>
+      <translation>Más controles</translation>
+    </message>
+    <message>
+      <source>Fewer controls</source>
+      <translation>Menos controles</translation>
+    </message>
+    <message>
+      <source>Reset Window Size</source>
+      <translation>Restablecer tamaño de ventana</translation>
+    </message>
+    <message>
+      <source>Loop start:</source>
+      <translation>Inicio del bucle:</translation>
+    </message>
+    <message>
+      <source>Loop end:</source>
+      <translation>Fin del bucle:</translation>
+    </message>
+    <message>
+      <source>Show pitch, tempo, drum channel and loop options</source>
+      <translation>Mostrar tono, tempo, canal de percusión y opciones de bucle</translation>
+    </message>
+    <message>
+      <source>Repeat the current loop range</source>
+      <translation>Repetir el rango de bucle actual</translation>
+    </message>
+    <message>
+      <source>Master volume</source>
+      <translation>Volumen general</translation>
+    </message>
   </context>
 </TS>

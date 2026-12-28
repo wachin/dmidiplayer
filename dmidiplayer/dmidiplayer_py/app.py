@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote
 
-from PyQt6.QtCore import QEvent, QLocale, QObject, QSignalBlocker, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QEvent, QLocale, QObject, QPoint, QSignalBlocker, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QCloseEvent, QDragEnterEvent, QDropEvent, QFont, QFontMetrics, QIcon, QKeySequence, QPalette, QTextCharFormat, QTextCursor
 from PyQt6.QtPrintSupport import QPrintDialog, QPrinter
 from PyQt6.QtWidgets import (
@@ -41,6 +41,7 @@ from PyQt6.QtWidgets import (
     QSlider,
     QSpacerItem,
     QSpinBox,
+    QSplitter,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -176,6 +177,44 @@ def dark_palette() -> QPalette:
     palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, QColor("#9ca3af"))
     palette.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, QColor("#9ca3af"))
     return palette
+
+
+class ElidedLabel(QLabel):
+    """A single-line label that elides long text instead of growing its layout.
+
+    Qt labels ask for the width of their entire text.  A long song title or
+    MIDI event would therefore raise the window's minimum width.  This label
+    exposes the full text through its tooltip and paints an ellipsis when the
+    available space is smaller.
+    """
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._full_text = ""
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        self._full_text = str(text)
+        self._refresh_elision()
+
+    def full_text(self) -> str:
+        return self._full_text
+
+    def _refresh_elision(self) -> None:
+        width = max(0, self.width() - 2)
+        if width <= 0:
+            display = self._full_text
+        else:
+            display = QFontMetrics(self.font()).elidedText(
+                self._full_text, Qt.TextElideMode.ElideRight, width
+            )
+        super().setText(display)
+
+    def resizeEvent(self, event: object) -> None:
+        super().resizeEvent(event)
+        self._refresh_elision()
 
 
 def bundled_icon(icon_name: str) -> QIcon:
@@ -2121,6 +2160,10 @@ class MainWindow(QMainWindow):
         self.playlist.setToolTip(self.tr("Drag files to reorder the playlist"))
         self.title_label = QLabel(self.tr("No file loaded"))
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.now_playing_label = ElidedLabel(self.tr("No file loaded"), self)
+        self.now_playing_label.setObjectName("now_playing_label")
+        self.total_time_label = QLabel("00:00", self)
+        self.total_time_label.setObjectName("total_time_label")
         self.playback_indicator_dots: dict[str, QFrame] = {}
         self.position = QSlider(Qt.Orientation.Horizontal)
         self.position.setTracking(False)
@@ -2147,10 +2190,12 @@ class MainWindow(QMainWindow):
         )
         self.tempo_control = self._spinbox(50, 200, 100, self._set_tempo_percent, "%")
         self.volume_control = self._spinbox(0, 200, 100, self._set_volume_percent, "%")
-        self.master_volume_slider = QSlider(Qt.Orientation.Vertical, self)
+        self.master_volume_slider = QSlider(Qt.Orientation.Horizontal, self)
         self.master_volume_slider.setObjectName("master_volume_slider")
         self.master_volume_slider.setRange(0, 200)
         self.master_volume_slider.setValue(100)
+        self.master_volume_slider.setMinimumWidth(120)
+        self.master_volume_slider.setMaximumWidth(260)
         self.master_volume_slider.valueChanged.connect(self._master_volume_slider_changed)
         self.loop_check = QCheckBox(self.tr("Loop"))
         self.loop_check.toggled.connect(self._toggle_loop)
@@ -2262,6 +2307,10 @@ class MainWindow(QMainWindow):
         self.preferences_action.setObjectName("preferences_action")
         self.preferences_action.setMenuRole(QAction.MenuRole.PreferencesRole)
         self.preferences_action.triggered.connect(self.show_preferences)
+        self.reset_window_size_action = QAction(self.tr("Reset Window Size"), self)
+        self.reset_window_size_action.setObjectName("reset_window_size_action")
+        self.reset_window_size_action.setShortcut(QKeySequence("Ctrl+0"))
+        self.reset_window_size_action.triggered.connect(self.reset_window_size)
         self.remove_selected_action = QAction(self.tr("Remove Selected"), self)
         self.remove_selected_action.setObjectName("remove_selected_action")
         self.remove_selected_action.setShortcut(QKeySequence.StandardKey.Delete)
@@ -2599,6 +2648,8 @@ class MainWindow(QMainWindow):
         toolbar_action.setObjectName("toggle_toolbar_action")
         view_menu.addAction(toolbar_action)
         view_menu.addAction(self.customize_toolbar_action)
+        view_menu.addSeparator()
+        view_menu.addAction(self.reset_window_size_action)
         self.statusbar_action = QAction(self.tr("Status bar"), self)
         self.statusbar_action.setObjectName("toggle_statusbar_action")
         self.statusbar_action.setCheckable(True)
@@ -2627,7 +2678,7 @@ class MainWindow(QMainWindow):
         self.rhythm_action = QAction(self.tr("Rhythm"), self)
         self.rhythm_action.setObjectName("toggle_rhythm_action")
         self.rhythm_action.setCheckable(True)
-        self.rhythm_action.setChecked(True)
+        self.rhythm_action.setChecked(False)
         self.rhythm_action.toggled.connect(self.rhythm_view.setVisible)
         view_menu.addAction(self.rhythm_action)
 
@@ -2860,6 +2911,10 @@ class MainWindow(QMainWindow):
         self.position.setEnabled(False)
         self.title_label.setText(self.tr("No file loaded"))
         self.title_label.setToolTip("")
+        self.now_playing_label.setText(self.tr("No file loaded"))
+        self.now_playing_label.setToolTip("")
+        self.now_playing_label.setAccessibleName(self.tr("No file loaded"))
+        self.total_time_label.setText("00:00")
         self.position_summary_label.setText("1:1")
         self.time_label.setText(self.tr("00:00 / 00:00 - 120 BPM - Bar 1/1"))
         self.event_label.setText(self.tr("No file loaded"))
@@ -3759,7 +3814,13 @@ class MainWindow(QMainWindow):
         self.lyrics_encoding = encoding
         self.player.sequence.set_text_encoding(encoding)
         if self.player.sequence.midi is not None:
-            self.title_label.setToolTip(self._metadata_summary_tooltip(self.player.sequence.info_metadata()))
+            tooltip = self._metadata_summary_tooltip(self.player.sequence.info_metadata())
+            self.title_label.setToolTip(tooltip)
+            self.now_playing_label.setToolTip(
+                f"{self.title_label.text()}\n\n{tooltip}"
+                if tooltip
+                else self.title_label.text()
+            )
 
     def _lyrics_encoding_selection_changed(self) -> None:
         if self.lyrics_dialog is None:
@@ -4061,62 +4122,137 @@ class MainWindow(QMainWindow):
         if geometry is None:
             return
         x, y, width, height = geometry
+        screen = QApplication.screenAt(QPoint(x, y)) or QApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            width = min(width, max(640, available.width() - 40))
+            height = min(height, max(480, available.height() - 60))
+            x = max(available.left(), min(x, available.right() - width + 1))
+            y = max(available.top(), min(y, available.bottom() - height + 1))
         self.resize(width, height)
         self.move(x, y)
+
+    def reset_window_size(self) -> None:
+        """Restore a sane default window size, clamped to the current screen."""
+        width, height = 900, 520
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            available = screen.availableGeometry()
+            width = min(width, max(640, available.width() - 40))
+            height = min(height, max(480, available.height() - 60))
+        self.resize(width, height)
 
     def _save_window_geometry(self) -> None:
         geometry = self.frameGeometry()
         self.settings.set_window_geometry(geometry.x(), geometry.y(), self.width(), self.height())
 
     def _build_layout(self) -> None:
-        central = QWidget()
-        root = QHBoxLayout(central)
-        root.setContentsMargins(10, 8, 10, 8)
-        root.setSpacing(10)
-        left = QVBoxLayout()
-        left.setSpacing(6)
-        left.addWidget(QLabel(self.tr("List")))
-        left.addWidget(self.playlist)
-        right = QVBoxLayout()
-        right.setSpacing(8)
-        right.addWidget(self._build_transport_summary())
-        right.addWidget(self._build_file_summary_row())
-        right.addWidget(self._build_position_row())
-        right.addWidget(self.time_label)
-        right.addWidget(self._build_playback_settings())
-        right.addWidget(self.rhythm_view)
-        right.addWidget(self._build_midi_destination_row())
-        right.addWidget(self._build_transport_deck())
-        right.addWidget(self.event_label)
-        right.addStretch(1)
-        root.addLayout(left, 1)
-        root.addLayout(right, 3)
-        root.addWidget(self._build_master_volume_strip(), 0, Qt.AlignmentFlag.AlignTop)
-        self.setCentralWidget(central)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("main_splitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.setHandleWidth(6)
 
-    def _build_transport_summary(self) -> QWidget:
-        panel = QFrame()
-        panel.setObjectName("transport_summary_panel")
-        panel.setFrameShape(QFrame.Shape.StyledPanel)
-        panel.setStyleSheet(
-            "#transport_summary_panel { background: #111111; color: white; border: 1px solid #2b2b2b; }"
-            "#transport_time_label { font-size: 34px; color: white; }"
-            "#transport_summary_panel QLabel { color: white; }"
+        left = QFrame()
+        left.setObjectName("playlist_panel")
+        left.setFrameShape(QFrame.Shape.StyledPanel)
+        left_layout = QVBoxLayout(left)
+        left_layout.setContentsMargins(10, 10, 10, 10)
+        left_layout.setSpacing(6)
+        playlist_heading = QLabel(self.tr("Playlist"))
+        playlist_heading.setObjectName("playlist_heading")
+        playlist_heading.setStyleSheet("font-weight: 600;")
+        left_layout.addWidget(playlist_heading)
+        self.playlist.setMinimumWidth(200)
+        left_layout.addWidget(self.playlist, 1)
+
+        right_widget = QFrame()
+        right_widget.setObjectName("player_panel")
+        right_widget.setFrameShape(QFrame.Shape.StyledPanel)
+        right = QVBoxLayout(right_widget)
+        right.setContentsMargins(12, 12, 12, 12)
+        right.setSpacing(10)
+
+        now_font = self.now_playing_label.font()
+        now_font.setPointSize(max(now_font.pointSize(), 14))
+        now_font.setBold(True)
+        self.now_playing_label.setFont(now_font)
+        right.addWidget(self.now_playing_label)
+
+        # Retained for metadata/state tests and future expandable UI, but not
+        # part of the compact player surface.
+        self.file_summary_row = self._build_file_summary_row()
+        self.file_summary_row.hide()
+        right.addWidget(self.file_summary_row)
+
+        progress_row = QWidget()
+        progress_layout = QHBoxLayout(progress_row)
+        progress_layout.setContentsMargins(0, 0, 0, 0)
+        progress_layout.setSpacing(8)
+        progress_layout.addWidget(self.position, 1)
+        time_font = self.transport_time_label.font()
+        time_font.setPointSize(max(time_font.pointSize(), 11))
+        time_font.setBold(True)
+        self.transport_time_label.setFont(time_font)
+        progress_layout.addWidget(self.transport_time_label)
+        progress_layout.addWidget(QLabel("/", progress_row))
+        progress_layout.addWidget(self.total_time_label)
+        right.addWidget(progress_row)
+
+        quick_row = QWidget()
+        quick_layout = QHBoxLayout(quick_row)
+        quick_layout.setContentsMargins(0, 0, 0, 0)
+        quick_layout.setSpacing(8)
+        self.loop_check.setToolTip(self.tr("Repeat the current loop range"))
+        quick_layout.addWidget(self.loop_check)
+        quick_layout.addStretch(1)
+        quick_layout.addWidget(QLabel(self.tr("Volume"), quick_row))
+        self.master_volume_slider.setToolTip(self.tr("Master volume"))
+        quick_layout.addWidget(self.master_volume_slider)
+        quick_layout.addWidget(self.transport_volume_label)
+        quick_layout.addSpacing(8)
+        self.more_controls_button = QPushButton(self.tr("More controls"), quick_row)
+        self.more_controls_button.setObjectName("more_controls_button")
+        self.more_controls_button.setCheckable(True)
+        self.more_controls_button.setToolTip(
+            self.tr("Show pitch, tempo, drum channel and loop options")
         )
-        layout = QHBoxLayout(panel)
-        layout.setContentsMargins(12, 10, 12, 10)
-        layout.setSpacing(18)
-        self.transport_time_label.setMinimumWidth(160)
-        layout.addWidget(self.transport_time_label, 0, Qt.AlignmentFlag.AlignVCenter)
-        details = QFormLayout()
-        details.setContentsMargins(0, 0, 0, 0)
-        details.setHorizontalSpacing(16)
-        details.setVerticalSpacing(6)
-        details.addRow(self.tr("Tempo:"), self.transport_summary_label)
-        details.addRow(self.tr("Volume:"), self.transport_volume_label)
-        details.addRow(self.tr("Pitch:"), self.transport_pitch_label)
-        layout.addLayout(details, 1)
-        return panel
+        self.more_controls_button.toggled.connect(self._toggle_advanced_controls)
+        quick_layout.addWidget(self.more_controls_button)
+        right.addWidget(quick_row)
+
+        self.advanced_playback_panel = self._build_playback_settings()
+        self.advanced_playback_panel.hide()
+        right.addWidget(self.advanced_playback_panel)
+
+        self.rhythm_view.hide()
+        right.addWidget(self.rhythm_view)
+
+        right.addStretch(1)
+
+        # These labels were part of older verbose panels.  They remain
+        # available to tests and internal state updates but do not reserve
+        # layout space in the normal window.
+        for widget in (
+            self.position_summary_label,
+            self.time_label,
+            self.transport_summary_label,
+            self.transport_pitch_label,
+            self.event_label,
+        ):
+            widget.hide()
+
+        splitter.addWidget(left)
+        splitter.addWidget(right_widget)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([260, 640])
+        self.setCentralWidget(splitter)
+
+    def _toggle_advanced_controls(self, checked: bool) -> None:
+        self.advanced_playback_panel.setVisible(checked)
+        self.more_controls_button.setText(
+            self.tr("Fewer controls") if checked else self.tr("More controls")
+        )
 
     def _build_file_summary_row(self) -> QWidget:
         row = QWidget()
@@ -4168,50 +4304,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.position_summary_label)
         return row
 
-    def _build_master_volume_strip(self) -> QWidget:
-        panel = QWidget()
-        panel.setObjectName("master_volume_strip")
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
-        label = QLabel(self.tr("Vol"), panel)
-        label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
-        layout.addWidget(label)
-        self.master_volume_slider.setFixedHeight(220)
-        layout.addWidget(self.master_volume_slider, 1, Qt.AlignmentFlag.AlignHCenter)
-        return panel
-
-    def _transport_button(self, action: QAction, object_name: str) -> QToolButton:
-        button = QToolButton()
-        button.setObjectName(object_name)
-        button.setDefaultAction(action)
-        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        button.setAutoRaise(False)
-        return button
-
-    def _build_transport_deck(self) -> QWidget:
-        panel = QWidget()
-        panel.setObjectName("transport_deck")
-        layout = QHBoxLayout(panel)
-        layout.setContentsMargins(0, 6, 0, 0)
-        layout.setSpacing(10)
-        layout.addWidget(self._transport_button(self.previous_action, "transport_previous_button"))
-        layout.addWidget(self._transport_button(self.play_action, "transport_play_button"))
-        layout.addWidget(self._transport_button(self.pause_action, "transport_pause_button"))
-        layout.addWidget(self._transport_button(self.stop_action, "transport_stop_button"))
-        layout.addWidget(self._transport_button(self.next_action, "transport_next_button"))
-        layout.addWidget(self._transport_button(self.previous_bar_action, "transport_previous_bar_button"))
-        layout.addWidget(self._transport_button(self.next_bar_action, "transport_next_bar_button"))
-        self.transport_loop_button = QToolButton(panel)
-        self.transport_loop_button.setObjectName("transport_loop_button")
-        self.transport_loop_button.setText(self.tr("Loop"))
-        self.transport_loop_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        self.transport_loop_button.setCheckable(True)
-        self.transport_loop_button.toggled.connect(self._transport_loop_toggled)
-        layout.addWidget(self.transport_loop_button)
-        layout.addStretch(1)
-        return panel
-
     def _set_playback_indicator(self, state: str) -> None:
         active_name = state if state in self.playback_indicator_dots else ""
         for name, dot in self.playback_indicator_dots.items():
@@ -4222,14 +4314,16 @@ class MainWindow(QMainWindow):
             dot.update()
 
     def _build_playback_settings(self) -> QWidget:
-        panel = QWidget()
+        panel = QFrame()
+        panel.setObjectName("advanced_playback_panel")
         panel_layout = QVBoxLayout(panel)
-        panel_layout.setContentsMargins(0, 0, 0, 0)
-        panel_layout.setSpacing(4)
+        panel_layout.setContentsMargins(10, 8, 10, 8)
+        panel_layout.setSpacing(6)
 
         controls_row = QWidget()
         controls_layout = QHBoxLayout(controls_row)
         controls_layout.setContentsMargins(0, 0, 0, 0)
+        controls_layout.setSpacing(6)
         controls_layout.addWidget(QLabel(self.tr("Pitch:")))
         controls_layout.addWidget(self.pitch_control)
         controls_layout.addWidget(self._action_button(self.reset_pitch_action))
@@ -4238,41 +4332,24 @@ class MainWindow(QMainWindow):
         controls_layout.addWidget(QLabel(self.tr("Tempo:")))
         controls_layout.addWidget(self.tempo_control)
         controls_layout.addWidget(self._action_button(self.reset_tempo_action))
-        controls_layout.addWidget(QLabel(self.tr("Volume:")))
-        controls_layout.addWidget(self.volume_control)
-        controls_layout.addWidget(self._action_button(self.reset_volume_action))
-        controls_layout.addWidget(QLabel(self.tr("Bar:")))
-        controls_layout.addWidget(self._action_button(self.previous_bar_action))
-        controls_layout.addWidget(self._action_button(self.next_bar_action))
         controls_layout.addStretch(1)
 
         loop_row = QWidget()
         loop_layout = QHBoxLayout(loop_row)
         loop_layout.setContentsMargins(0, 0, 0, 0)
+        loop_layout.setSpacing(6)
         loop_layout.addWidget(QLabel(self.tr("Jump bar:")))
         loop_layout.addWidget(self.jump_bar)
         loop_layout.addWidget(self._action_button(self.jump_bar_action))
-        loop_layout.addWidget(self.loop_check)
-        loop_layout.addWidget(QLabel(self.tr("Start bar:")))
+        loop_layout.addWidget(QLabel(self.tr("Loop start:")))
         loop_layout.addWidget(self.loop_start)
-        loop_layout.addWidget(QLabel(self.tr("End bar:")))
+        loop_layout.addWidget(QLabel(self.tr("Loop end:")))
         loop_layout.addWidget(self.loop_end)
         loop_layout.addStretch(1)
 
         panel_layout.addWidget(controls_row)
         panel_layout.addWidget(loop_row)
         return panel
-
-    def _build_midi_destination_row(self) -> QWidget:
-        row = QWidget()
-        layout = QHBoxLayout(row)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel(self.tr("MIDI destination:")))
-        layout.addWidget(self.connection_combo, 1)
-        layout.addWidget(self._action_button(self.refresh_midi_action))
-        layout.addWidget(self._action_button(self.connect_midi_action))
-        layout.addWidget(self._action_button(self.disconnect_midi_action))
-        return row
 
     def _channel_program_changed(self, channel: int, program: int) -> None:
         instrument = "Drums" if channel == self.player.percussion_channel - 1 else gm_program_name(program)
@@ -4605,7 +4682,15 @@ class MainWindow(QMainWindow):
                 seconds=duration,
             )
         )
-        self.title_label.setToolTip(self._metadata_summary_tooltip(self.player.sequence.info_metadata()))
+        metadata_tooltip = self._metadata_summary_tooltip(self.player.sequence.info_metadata())
+        self.title_label.setToolTip(metadata_tooltip)
+        self.now_playing_label.setText(song_summary)
+        self.now_playing_label.setAccessibleName(song_summary)
+        self.now_playing_label.setToolTip(
+            f"{self.title_label.text()}\n\n{metadata_tooltip}"
+            if metadata_tooltip
+            else self.title_label.text()
+        )
         self.event_label.setText(self.tr("File loaded"))
         self._set_playback_indicator("ready")
         self.position.setEnabled(midi.length_ticks > 0)
@@ -4747,13 +4832,11 @@ class MainWindow(QMainWindow):
         bar_count = max(1, self.player.sequence.bar_count)
         with (
             QSignalBlocker(self.loop_check),
-            QSignalBlocker(self.transport_loop_button),
             QSignalBlocker(self.loop_start),
             QSignalBlocker(self.loop_end),
             QSignalBlocker(self.jump_bar),
         ):
             self.loop_check.setChecked(False)
-            self.transport_loop_button.setChecked(False)
             self.jump_bar.setRange(1, bar_count)
             self.jump_bar.setValue(1)
             self.loop_start.setRange(1, bar_count)
@@ -4764,8 +4847,6 @@ class MainWindow(QMainWindow):
         self.player.set_loop_enabled(False)
 
     def _toggle_loop(self, enabled: bool) -> None:
-        with QSignalBlocker(self.transport_loop_button):
-            self.transport_loop_button.setChecked(enabled)
         self._update_loop_range()
         self.player.set_loop_enabled(enabled)
 
@@ -4803,11 +4884,6 @@ class MainWindow(QMainWindow):
         self.loop_end.setValue(end_bar)
         self.loop_check.setChecked(True)
 
-    def _transport_loop_toggled(self, enabled: bool) -> None:
-        if self.loop_check.isChecked() == enabled:
-            return
-        self.loop_check.setChecked(enabled)
-
     def _set_tempo_percent(self, value: int) -> None:
         self.player.set_tempo_percent(value)
         self.transport_summary_label.setText(self.tr("{bpm:.0f} BPM").format(bpm=120 * value / 100))
@@ -4842,6 +4918,7 @@ class MainWindow(QMainWindow):
         if midi is None:
             self.time_label.setText(self.tr("00:00 / 00:00 - 120 BPM - Bar 1/1"))
             self.transport_time_label.setText("00:00")
+            self.total_time_label.setText("00:00")
             self.transport_summary_label.setText(self.tr("{bpm:.0f} BPM").format(bpm=120 * self.player.tempo_percent / 100))
             self.transport_volume_label.setText(f"{self.player.volume_percent}%")
             self.transport_pitch_label.setText(str(self.player.pitch_shift))
@@ -4867,6 +4944,7 @@ class MainWindow(QMainWindow):
             )
         )
         self.transport_time_label.setText(self._format_time(current_us))
+        self.total_time_label.setText(self._format_time(total_us))
         self.transport_summary_label.setText(self.tr("{bpm:.2f} BPM").format(bpm=bpm))
         self.transport_volume_label.setText(f"{self.player.volume_percent}%")
         self.transport_pitch_label.setText(str(self.player.pitch_shift))

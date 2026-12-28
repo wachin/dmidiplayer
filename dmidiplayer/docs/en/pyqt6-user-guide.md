@@ -6,18 +6,16 @@ exists today.
 
 ## Main Window
 
-The main window is split into two areas:
+The main window is split into two panes:
 
-- `List`: the playlist. It shows the MIDI files queued for playback.
-- Playback area: song information, position slider, playback controls, rhythm
-  panel, MIDI destination row, keyboard view, and status text.
+- `Playlist` on the left: the MIDI files queued for playback.
+- Player on the right: the song title, position slider, elapsed/total time,
+  `Loop`, `Volume`, and a `More controls` button.
 
-At the top of the playback area there is also a transport summary panel with:
-
-- a large current-time readout
-- live `Tempo`
-- live `Volume`
-- live `Pitch`
+The toolbar at the top is the primary transport: `Open`, `Previous`, `Play`,
+`Pause`, `Stop`, and `Next`.  The normal player surface intentionally avoids
+duplicate pitch, tempo, drum-channel, bar-jump, and MIDI-destination controls.
+Those advanced options are available from `More controls` or the menus.
 
 If no file is loaded yet, the window starts in an empty state and waits for you
 to open a MIDI file or playlist.
@@ -48,7 +46,8 @@ to open a MIDI file or playlist.
 - `Next`: load the next playlist entry.
 - `Bar -`: jump to the beginning of the previous bar.
 - `Bar +`: jump to the beginning of the next bar.
-- `Go`: jump to the bar number shown in the `Jump bar` control.
+- `Go`: jump to the bar number shown in the `Jump bar` control under
+  `More controls`.
 - `Repeat Playlist`: when playback reaches the last song, continue from the
   first one.
 - `Shuffle Playlist`: choose the next playlist song randomly instead of in
@@ -63,8 +62,9 @@ to open a MIDI file or playlist.
 - `Channels`: open the channels window, including activity and volume.
 - `Piano Player`: open the Piano Player keyboards.
 - `Lyrics`: open the text and lyrics window for the current song.
-- `Rhythm`: show or hide the rhythm panel.
+- `Rhythm`: show or hide the optional rhythm panel (hidden by default).
 - `Toolbar`: show or hide the main toolbar.
+- `Reset Window Size`: restore the compact default window size (`Ctrl+0`).
 - `Status bar`: show or hide the status bar at the bottom.
 
 There is no separate `Window` menu: auxiliary windows are under `View`, and the
@@ -104,7 +104,7 @@ loaded.
 
 ## Playlist Area
 
-The `List` on the left is the current playlist.
+The `Playlist` on the left is the current playlist.
 
 - Single-click a row to select it.
 - Double-click a row to load that song.
@@ -126,63 +126,56 @@ unsaved changes.
 
 ## Song Information
 
-The text line above the position slider shows a summary of the loaded file:
-
-- file title
-- MIDI format
-- track count
-- total tick length
-- approximate duration in seconds
+The large title at the top of the player shows the loaded song. Full technical
+details and MIDI metadata remain available as a tooltip; the normal window no
+longer repeats format, track count, tick count, and duration as a second line
+of text.
 
 ## Position Slider And Time Line
 
-The horizontal slider shows the current playback position.
+The horizontal slider shows the current playback position. Drag it to seek.
 
-- Drag it to seek to a different point in the song.
-- The line below it shows:
-  - current time
-  - total time
-  - effective BPM
-  - current bar and total bar count
+The time line shows:
 
-## Playback Controls In The Main Panel
+- current time, for example `00:12`
+- total song duration, for example `04:29`
 
-The first control row contains:
+Detailed BPM and bar information is available in the optional rhythm panel.
 
-- `Pitch`: transpose the song between `-12` and `+12` semitones.
-- `0`: reset pitch to normal.
-- `Drums`: choose which MIDI channel should be treated as percussion and left
-  untransposed.
-- `Tempo`: scale playback speed from `50%` to `200%`.
-- `100%` next to `Tempo`: reset tempo to normal speed.
-- `Volume`: scale MIDI CC7 volume from `0%` to `200%`.
-- `100%` next to `Volume`: reset volume to normal.
-- `Bar -`: jump to the previous bar.
-- `Bar +`: jump to the next bar.
+## Main Playback Controls
 
-## Jump And Loop Controls
+The toolbar contains `Previous`, `Next`, `Play`, `Pause`, and `Stop`. Below it,
+the compact player shows `Loop`, the master `Volume` slider, and `More
+controls`:
 
-The second control row contains:
+- `Previous` / `Next`: change playlist entry.
+- `Play` / `Pause` / `Stop`: control playback.
+- `Loop`: repeat the current loop range. The default range is the whole song.
+- `Volume`: master volume from `0%` to `200%`.
+- `More controls`: reveal or hide the advanced playback options.
 
-- `Jump bar`: choose a target bar number.
-- `Go`: seek directly to the chosen bar.
-- `Loop`: enable or disable looping.
-- `Start bar`: first bar in the loop range.
-- `End bar`: last bar in the loop range.
+## Advanced Playback Controls
 
-When `Loop` is enabled, playback repeats between `Start bar` and `End bar`.
+`More controls` is collapsed by default. It contains:
+
+- `Pitch`: transpose between `-12` and `+12` semitones, with a reset button.
+- `Drums`: choose the MIDI channel treated as percussion and left untransposed.
+- `Tempo`: scale playback speed from `50%` to `200%`, with a reset button.
+- `Jump bar` and `Go`: seek to a chosen bar.
+- `Start` / `End`: first and last bars of the loop range.
+
+`Bar -` and `Bar +` remain available in the `Playback` menu.
 
 ## Rhythm Panel
 
-The rhythm panel shows live musical position information:
+The rhythm panel is hidden by default to keep the main window compact. Enable
+it from `View -> Rhythm` when you want live musical position information:
 
 - current time signature, for example `4/4`
 - current bar number
 - current beat number
 - current BPM
-- a beat strip where the active beat is highlighted
-
-This panel updates while the song plays and also when you seek manually.
+- a strip of beats where the active beat is highlighted
 
 ## Channels Window
 
@@ -307,22 +300,25 @@ window.
 During playback, the visible lines are highlighted by state: earlier lines fade,
 the current line is emphasized, and upcoming lines remain easy to spot.
 
-## MIDI Destination Row
+## MIDI Destination
 
-This row controls where MIDI events are sent:
+MIDI output is configured from the `Tools` menu rather than from a permanent
+row in the player:
 
-- `MIDI destination`: choose a detected output port.
+- `Connections...`: choose the output driver and destination.
+- `Use QSynth (ALSA)`: switch to ALSA and connect to a running QSynth/FluidSynth.
 - `Refresh MIDI Destinations`: rescan ports.
-- `Connect MIDI Destination`: connect the selected port.
-- `Disconnect MIDI Destinations`: disconnect every connected port.
+- `Connect MIDI Destination` / `Disconnect MIDI Destinations`: manage the
+  selected connection.
 
 Remember that a MIDI player sends MIDI events, not audio. You still need a
 software or hardware synthesizer connected to hear sound.
 
 ## Keyboard View
 
-The keyboard view highlights notes as they are played. It is a compact visual
-reference for incoming note activity.
+The main window is deliberately table-free and keyboard-free. Note activity is
+available in `View -> Channels` (level bars) and `View -> Piano Player`
+(per-channel keyboards).
 
 ## Status Bar
 
@@ -386,6 +382,7 @@ The current `Player Piano` tab includes:
 - `Alt+Up`: Move selected playlist row up
 - `Alt+Down`: Move selected playlist row down
 - `Ctrl+J`: Jump to the selected bar
+- `Ctrl+0`: Reset the window to its compact default size
 
 ## Toolbar
 

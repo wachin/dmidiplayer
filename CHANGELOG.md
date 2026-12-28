@@ -6,6 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Compact player interface and window-growth fix (2026-12-28)
+
+- Redesigned the main window around the everyday workflow: playlist, current
+  song, position/time, `Loop`, master `Volume`, and a single `More controls`
+  disclosure. The duplicate bottom transport deck, vertical volume strip,
+  rhythm panel, raw MIDI event label, technical song-information line, and
+  MIDI destination row are no longer part of the normal player surface.
+- Advanced controls (pitch, drum channel, tempo, jump-to-bar, and loop range)
+  remain available under `More controls`; rhythm, MIDI routing, bar navigation
+  and the toolbar customizer remain in their menus.
+- Long song titles now elide with the full text in a tooltip. Hidden dynamic
+  labels no longer reserve layout width, so loading or playing additional MIDI
+  files no longer expands the window. Saved geometry is clamped to the
+  available screen and `View -> Reset Window Size` (`Ctrl+0`) restores the
+  compact default.
+- The playlist and player now share a resizable splitter; the rhythm panel is
+  hidden by default (`View -> Rhythm`).
+- Added regression tests for the compact surface, advanced-control toggle,
+  long labels, window reset, and window growth. Spanish translations updated.
+
 ### Drag-and-drop playlist reordering (2026-12-28)
 
 - The main playlist and the `Play List...` manager now support dragging rows
