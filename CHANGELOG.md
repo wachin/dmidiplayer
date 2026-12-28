@@ -6,6 +6,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Drumstick utilities port (2026-12-28)
+
+#### Added
+
+- PyQt6 ports of all ten Drumstick utilities: `drumgrid`, `guiplayer`, `vpiano`,
+  `dumpsmf`, `dumpwrk`, `dumprmi`, `dumpmid`, `playsmf`, `metronome` and
+  `sysinfo`.
+- Ten `drumstick-*-py` local launchers plus the
+  `python -m drumstick_py.utils <utility>` dispatcher.
+- CLI dumpers for SMF/WRK/RMID, RIFF MIDI extraction, incoming-MIDI monitoring,
+  SMF playback, metronome and system information.
+- GUI `drumgrid` table/pattern player, `vpiano` keyboard/MIDI connectivity
+  window, and a `guiplayer` wrapper using the existing PyQt6 player window.
+- Tests for the CLI dumpers/extraction and all three graphical utilities.
+
 ### Drumstick Python library completion (2026-12-28)
 
 #### Added
@@ -265,7 +280,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **409 passed** with a Sonivox library available (system or local build); **406 passed, 3 skipped** without one.
+- Full suite: **418 passed** with a Sonivox library available (system or local build); **415 passed, 3 skipped** without one.
 
 #### Verification limits
 

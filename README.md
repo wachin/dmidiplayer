@@ -27,9 +27,28 @@ by the standalone Python port:
   `PianoPalette`, `SettingsFactory`, and FluidSynth, Sonivox, Network and DLS
   configuration dialogs.
 
-The platform-specific Windows/macOS/OSS Drumstick backends and the standalone
-Drumstick utilities are not part of this Python package; the Linux backends and
-the cross-platform Network/FluidSynth code are.
+The platform-specific Windows/macOS/OSS Drumstick backends are not part of this
+Python package; the Linux backends and the cross-platform Network/FluidSynth
+code are.
+
+## Drumstick utilities
+
+The ten utilities from `drumstick/utils` are ported under
+`drumstick/drumstick_py/utils` and have local launchers in `drumstick/`:
+
+- `drumstick-guiplayer-py`: graphical SMF/KAR/WRK player.
+- `drumstick-vpiano-py`: virtual piano with configurable MIDI input/output.
+- `drumstick-drumgrid-py`: drum pattern grid and MIDI playback.
+- `drumstick-dumpsmf-py`, `drumstick-dumpwrk-py`, `drumstick-dumprmi-py`:
+  MIDI/WRK/RMID diagnostic dumpers.
+- `drumstick-dumpmid-py`: prints incoming MIDI events.
+- `drumstick-playsmf-py`: plays SMF files to an ALSA destination.
+- `drumstick-metronome-py`: MIDI metronome.
+- `drumstick-sysinfo-py`: driver/ALSA system information.
+
+They can also be launched with `python3 -m drumstick_py.utils <utility>`.
+The graphical programs reuse the ported `drumstick_py` library; `guiplayer`
+reuses the existing PyQt6 player window from `dmidiplayer_py`.
 
 ## Piano Player
 

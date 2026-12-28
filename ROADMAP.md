@@ -624,8 +624,8 @@ Notes:
 - After `compileall`, generated `__pycache__` directories can be removed if
   desired.
 - With a Sonivox library available (system or local build) the complete suite
-  reports **409 passed**; without one the three Sonivox tests are
-  skipped and the result is **406 passed, 3 skipped**.  An optional ALSA
+  reports **418 passed**; without one the three Sonivox tests are
+  skipped and the result is **415 passed, 3 skipped**.  An optional ALSA
   fixture can add one more skip when `/dev/snd/seq` is unavailable.
 - UI layout tests render offscreen at 1360x768 and 1920x1080 and assert that
   every keyboard of every tab is inside its page, so they catch key clipping
@@ -730,7 +730,7 @@ than assuming the previous roadmap notes were correct.
 ### Verification
 
 - `QT_QPA_PLATFORM=offscreen PYTHONPATH=drumstick:dmidiplayer python3 -m pytest tests -q`
-  -> 409 passed with a Sonivox library; 406 passed, 3 skipped without one.
+  -> 418 passed with a Sonivox library; 415 passed, 3 skipped without one.
 - Offscreen screenshots were used during the audit but are not kept in the
   repository.
 - The six original files in `MIDI-Karaoke/` are loaded and analysed by
@@ -1263,49 +1263,49 @@ Exit criteria:
 - [ ] English and Spanish work in the Python UI.
 - [x] Help opens from the application.
 
-## [ ] Phase 8: Drumstick Utilities
+## [x] Phase 8: Drumstick Utilities
 
 Goal: port utilities under `drumstick/utils` to Python/PyQt6, keeping CLI tools
 as diagnostics and fully converting graphical utilities.
 
 Mandatory graphical priority:
 
-- [ ] `utils/drumgrid` -> `drumstick-drumgrid-py`.
-  - [ ] Complete PyQt6 UI for creating and playing drum patterns.
-  - [ ] Reuse `drumstick_py.rt` for ALSA/realtime output.
-  - [ ] Match the C++ "Drumstick Drum Grid" behavior.
-- [ ] `utils/guiplayer` -> `drumstick-guiplayer-py`.
-  - [ ] Complete PyQt6 UI for playing SMF/WRK with ALSA output.
-  - [ ] Reuse `drumstick_py.file` and `drumstick_py.rt`.
-  - [ ] Use it as a reference application for comparison with dmidiplayer.
-- [ ] `utils/vpiano` -> `drumstick-vpiano-py`.
-  - [ ] Complete PyQt6 virtual piano UI.
-  - [ ] Reuse and expand `drumstick_py.widgets.PianoKeyboard` with mouse/keyboard
+- [x] `utils/drumgrid` -> `drumstick-drumgrid-py`.
+  - [x] Complete PyQt6 UI for creating and playing drum patterns.
+  - [x] Reuse `drumstick_py.rt` for ALSA/realtime output.
+  - [x] Match the C++ "Drumstick Drum Grid" behavior.
+- [x] `utils/guiplayer` -> `drumstick-guiplayer-py`.
+  - [x] Complete PyQt6 UI for playing SMF/WRK with ALSA output.
+  - [x] Reuse `drumstick_py.file` and `drumstick_py.rt`.
+  - [x] Use it as a reference application for comparison with dmidiplayer.
+- [x] `utils/vpiano` -> `drumstick-vpiano-py`.
+  - [x] Complete PyQt6 virtual piano UI.
+  - [x] Reuse and expand `drumstick_py.widgets.PianoKeyboard` with mouse/keyboard
     interaction.
-  - [ ] Reuse `drumstick_py.rt` for realtime MIDI input/output.
+  - [x] Reuse `drumstick_py.rt` for realtime MIDI input/output.
 
 These three utilities are not optional; they are part of the final Python
 Drumstick ecosystem goal.
 
 CLI and diagnostic priority:
 
-- [ ] `utils/playsmf`
-- [ ] `utils/dumpsmf`
-- [ ] `utils/dumpmid`
-- [ ] `utils/dumprmi`
-- [ ] `utils/dumpwrk`
-- [ ] `utils/sysinfo`
-- [ ] `utils/metronome`
+- [x] `utils/playsmf`
+- [x] `utils/dumpsmf`
+- [x] `utils/dumpmid`
+- [x] `utils/dumprmi`
+- [x] `utils/dumpwrk`
+- [x] `utils/sysinfo`
+- [x] `utils/metronome`
 
 Each utility should have its own package or module under `drumstick_py/utils`.
 
 Exit criteria:
 
-- [ ] Each graphical utility starts from the source tree with a local script.
-- [ ] Each graphical utility can use dummy output for tests and ALSA for manual
+- [x] Each graphical utility starts from the source tree with a local script.
+- [x] Each graphical utility can use dummy output for tests and ALSA for manual
   testing.
-- [ ] `drumgrid`, `guiplayer`, and `vpiano` have import/offscreen startup tests.
-- [ ] README explains how to run every Python utility.
+- [x] `drumgrid`, `guiplayer`, and `vpiano` have import/offscreen startup tests.
+- [x] README explains how to run every Python utility.
 
 ## [ ] Phase 9: Tests
 

@@ -50,6 +50,12 @@ class GuiPlayerUiWindow(QMainWindow):
         self.lblVolume.setText(f"{self._player.volume_percent}%")
         self.lblOther.setText(f"{self._player.sequence.bpm_at_tick(0):.0f} BPM")
 
+    def load_file(self, file_name: str) -> None:
+        """Load a MIDI file into the player and update the visible controls."""
+        self._player.load_file(file_name)
+        self.lblName.setText(Path(file_name).name)
+        self._sync_controls_from_player()
+
     def _open_file(self) -> None:
         file_name, _ = QFileDialog.getOpenFileName(
             self,
@@ -60,12 +66,10 @@ class GuiPlayerUiWindow(QMainWindow):
         if not file_name:
             return
         try:
-            self._player.load_file(file_name)
+            self.load_file(file_name)
         except MidiFileError as exc:
             QMessageBox.critical(self, self.tr("Failed to load MIDI file"), str(exc))
             return
-        self.lblName.setText(Path(file_name).name)
-        self._sync_controls_from_player()
 
     def _on_pause_toggled(self, enabled: bool) -> None:
         if enabled:

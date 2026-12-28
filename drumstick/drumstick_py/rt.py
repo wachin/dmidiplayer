@@ -158,6 +158,12 @@ class DummyMidiOutput(MidiOutputCompat, QObject):
         self.name = name
         self.events: list[object] = []
 
+    def open(self, connection: object | None = None) -> None:
+        del connection
+
+    def close(self) -> None:
+        self.events.clear()
+
     def send_event(self, event: object) -> None:
         self.events.append(event)
         self.eventSent.emit(event)
