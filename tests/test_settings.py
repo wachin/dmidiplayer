@@ -199,7 +199,7 @@ class AppSettingsTest(unittest.TestCase):
             settings = AppSettings(base_dir)
             self.assertTrue(settings.auto_play_on_load())
             self.assertTrue(settings.playlist_auto_advance())
-            self.assertFalse(settings.auto_song_settings())
+            self.assertTrue(settings.auto_song_settings())
             self.assertEqual(settings.qt_style(), "system")
             self.assertFalse(settings.force_dark_mode())
             self.assertFalse(settings.use_internal_icon_theme())

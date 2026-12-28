@@ -54,26 +54,21 @@ abras un archivo MIDI o una lista `.lst`.
 - `Shuffle Playlist`: elige la siguiente canción al azar en vez de seguir el
   orden normal.
 - `Auto-Play On Load`: inicia la reproducción automáticamente al cargar un
-  archivo.
+  archivo. Está activado por defecto y puede desactivarse desde Preferencias.
 - `Playlist Auto-Advance`: continúa automáticamente con la siguiente entrada
   cuando termina una canción.
 
-## Menú Window
-
-- `Main Window`: trae al frente la ventana principal del reproductor.
-- `Play List`: muestra u oculta la ventana del administrador de listas.
-- `Channels`: muestra u oculta la ventana de canales.
-- `Piano Player`: muestra u oculta la ventana de Piano Player.
-- `Lyrics`: muestra u oculta la ventana de letras.
-
 ## Menú View
 
-- `Channels`: abre la ventana de actividad de canales.
+- `Channels`: abre la ventana de canales, actividad y volumen.
+- `Piano Player`: abre los teclados de Piano Player.
 - `Lyrics`: abre la ventana de texto y letras de la canción actual.
+- `Rhythm`: muestra u oculta el panel de ritmo.
 - `Toolbar`: muestra u oculta la barra de herramientas.
 - `Status bar`: muestra u oculta la barra de estado.
-- `Keyboard`: muestra u oculta la vista del teclado.
-- `Rhythm`: muestra u oculta el panel de ritmo.
+
+El menú `Window` ya no existe: las ventanas auxiliares están en `View`, y la
+lista de reproducción en `File -> Play List...`.
 
 ## Menú Tools
 
@@ -414,8 +409,27 @@ El diálogo `Customize Toolbar` actual ofrece:
 - `Move Up`
 - `Move Down`
 
-## Límites actuales
+## Canales y pistas
 
-Este port a PyQt6 ya es útil, pero todavía faltan partes de la aplicación
-original. En especial, la edición de canales, letras, vistas avanzadas de
-pianola y ajustes por canción todavía no están completos.
+Una pista es un contenedor de eventos del archivo; un canal es uno de los 16
+destinos MIDI. Varias pistas pueden compartir un canal y una pista puede usar
+varios canales. Para una explicación completa, ejemplos y cómo pedir cambios sin
+confusión, consulta:
+
+- [Canales y pistas MIDI](channel-and-track.md)
+
+## Ajustes por canción y ajustes por defecto
+
+La aplicación guarda automáticamente, por archivo MIDI, el volumen de cada
+canal, mute, solo, programa bloqueado, etiquetas, transposición, tempo, volumen
+general y codificación de letras. Los ajustes se cargan al volver a abrir el
+mismo archivo.
+
+La persistencia usa una base SQLite llamada `song-settings.sqlite3` dentro de
+`~/.dmidiplayer`; conserva además los `.cfg` del port para compatibilidad. Los
+`.cfg` del reproductor C++ (`[Global]` / `[MIDI Channel …]`) se importan a la
+base la primera vez y se dejan intactos en disco.
+El historial de archivos abiertos también se guarda en esa base.
+La opción `Automatically load and save song settings` está activada por defecto.
+Si deseas abrir un archivo sin recuperar sus ajustes, puedes desactivarla
+temporalmente en Preferencias.

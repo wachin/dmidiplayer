@@ -63,6 +63,33 @@ The main menu bar has no separate `Window` menu.  Auxiliary windows are opened
 from `View` (Channels, Piano Player, Lyrics, Rhythm) and `File -> Play List...`.
 The Channels, Piano Player and Lyrics entries use original SVG icons.
 
+## Channels, tracks and per-song settings
+
+`View -> Channels` now separates the **Activity** meter from the **Volume**
+slider. Each row shows the MIDI channel, its editable label, mute/solo, activity,
+volume percentage, program lock and instrument. The volume slider is drawn with
+a visible groove, blue fill and white handle; `100%` is the original level and
+`0%` is silent.
+
+A MIDI **track** is a container of events in the file, while a **channel** is one
+of the 16 MIDI destinations. Several tracks can share a channel, and one track
+can use several channels. Lowering a channel's volume affects every track using
+that channel. This distinction is explained in the tutorials:
+
+- [Canales y pistas MIDI](dmidiplayer/docs/es/channel-and-track.md)
+- [MIDI Channels and Tracks](dmidiplayer/docs/en/channel-and-track.md)
+
+Per-file settings are now restored automatically by default. The application
+stores channel volumes, mute/solo, locked programs, labels, transposition,
+tempo, master volume and lyric encoding in
+`~/.dmidiplayer/song-settings.sqlite3`, keyed by the full path of the MIDI file.
+Legacy `.cfg` files written by the Python port are still migrated and kept for
+compatibility.  Files using the C++ player's older `[Global]` format are imported
+into the database on first use but left untouched on disk.  Opening a file
+records it in the database history. The preference
+`Automatically load and save song settings` can be disabled temporarily if a
+file should open with its defaults.
+
 ## MIDI output and drum-bank notes
 
 The default output is **SonivoxEAS**, the same backend that the C++

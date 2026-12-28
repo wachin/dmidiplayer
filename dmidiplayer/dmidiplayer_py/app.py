@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import io
 import os
 import random
 import re
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
-from PyQt6.QtCore import QEvent, QLocale, QObject, QSignalBlocker, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QLocale, QObject, QSignalBlocker, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QCloseEvent, QDragEnterEvent, QDropEvent, QFont, QFontMetrics, QIcon, QKeySequence, QPalette, QTextCharFormat, QTextCursor
 from PyQt6.QtPrintSupport import QPrintDialog, QPrinter
 from PyQt6.QtWidgets import (
@@ -58,6 +60,7 @@ from .player import SequencePlayer
 from .rhythmview import RhythmView
 from .sequence import supported_text_encodings
 from .settings import AppSettings
+from .songstore import SongSettingsStore
 
 
 MIDI_FILE_SUFFIXES = {".kar", ".mid", ".midi", ".rmi"}
@@ -711,27 +714,42 @@ class ChannelsDialog(QDialog):
         self.tools_button.setMenu(tools_menu)
         controls_row.addWidget(self.tools_button)
         layout.addLayout(controls_row)
-        self.table = QTableWidget(0, 7, self)
+        self.hint_label = QLabel(
+            self.tr(
+                "Volume changes the selected MIDI channel (100% is the original level); "
+                "use the Vocal or Melody row to lower the singing line. "
+                "Activity shows the notes currently sounding."
+            ),
+            self,
+        )
+        self.hint_label.setObjectName("channels_hint_label")
+        self.hint_label.setWordWrap(True)
+        layout.addWidget(self.hint_label)
+        self.table = QTableWidget(0, 8, self)
         self.table.setObjectName("channels_table")
+        self.table.setAccessibleName(self.tr("MIDI channels"))
         self.table.setHorizontalHeaderLabels(
             [
                 self.tr("Channel"),
                 self.tr("Label"),
                 self.tr("Mute"),
                 self.tr("Solo"),
-                self.tr("Level"),
+                self.tr("Activity"),
+                self.tr("Volume"),
                 self.tr("Lock"),
                 self.tr("Program"),
             ]
         )
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(38)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
         self.table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.table.setShowGrid(False)
         layout.addWidget(self.table)
-        self.resize(640, 320)
+        self.setMinimumSize(820, 360)
+        self.resize(960, 500)
 
     def set_channels(
         self,
@@ -779,48 +797,111 @@ class ChannelsDialog(QDialog):
                 mute_checkbox = QCheckBox(self.table)
                 mute_checkbox.setObjectName(f"channel_mute_{channel + 1}")
                 mute_checkbox.setChecked(channel in muted_channels)
-                mute_checkbox.setStyleSheet("QCheckBox::indicator:checked { background-color: #7f1d1d; border: 1px solid #7f1d1d; }")
+                mute_checkbox.setToolTip(self.tr("Mute channel {number}").format(number=channel + 1))
+                mute_checkbox.setAccessibleName(
+                    self.tr("Mute channel {number}").format(number=channel + 1)
+                )
+                mute_checkbox.setStyleSheet(
+                    "QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #64748b; "
+                    "border-radius: 3px; background-color: #ffffff; } "
+                    "QCheckBox::indicator:checked { background-color: #b91c1c; border: 1px solid #7f1d1d; }"
+                )
                 if mute_changed is not None:
                     mute_checkbox.toggled.connect(lambda checked, ch=channel: mute_changed(ch, checked))
                 self.table.setCellWidget(row, 2, mute_checkbox)
                 solo_checkbox = QCheckBox(self.table)
                 solo_checkbox.setObjectName(f"channel_solo_{channel + 1}")
                 solo_checkbox.setChecked(channel in solo_channels)
-                solo_checkbox.setStyleSheet("QCheckBox::indicator:checked { background-color: #166534; border: 1px solid #166534; }")
+                solo_checkbox.setToolTip(self.tr("Solo channel {number}").format(number=channel + 1))
+                solo_checkbox.setAccessibleName(
+                    self.tr("Solo channel {number}").format(number=channel + 1)
+                )
+                solo_checkbox.setStyleSheet(
+                    "QCheckBox::indicator { width: 16px; height: 16px; border: 1px solid #64748b; "
+                    "border-radius: 3px; background-color: #ffffff; } "
+                    "QCheckBox::indicator:checked { background-color: #15803d; border: 1px solid #166534; }"
+                )
                 if solo_changed is not None:
                     solo_checkbox.toggled.connect(lambda checked, ch=channel: solo_changed(ch, checked))
                 self.table.setCellWidget(row, 3, solo_checkbox)
                 level_widget = QWidget(self.table)
                 level_widget.setObjectName(f"channel_level_widget_{channel + 1}")
-                level_layout = QGridLayout(level_widget)
-                level_layout.setContentsMargins(0, 0, 0, 0)
-                level_layout.setHorizontalSpacing(0)
-                level_layout.setVerticalSpacing(0)
+                level_layout = QVBoxLayout(level_widget)
+                level_layout.setContentsMargins(6, 0, 6, 0)
+                level_layout.setSpacing(0)
                 level = QProgressBar(level_widget)
                 level.setObjectName(f"channel_level_bar_{channel + 1}")
                 level.setRange(0, 127)
                 level.setValue(0)
                 level.setTextVisible(False)
-                level.setStyleSheet(
-                    "QProgressBar { border: 1px solid #4b5563; background: #111827; } "
-                    "QProgressBar::chunk { background-color: #22c55e; }"
+                level.setFixedHeight(10)
+                level.setToolTip(
+                    self.tr("Current activity for channel {number}").format(number=channel + 1)
                 )
-                level_slider = QSlider(Qt.Orientation.Horizontal, level_widget)
+                level.setAccessibleName(
+                    self.tr("Activity for channel {number}").format(number=channel + 1)
+                )
+                level.setStyleSheet(
+                    "QProgressBar { border: 1px solid #64748b; border-radius: 3px; "
+                    "background-color: #e2e8f0; } "
+                    "QProgressBar::chunk { background-color: #2563eb; border-radius: 2px; }"
+                )
+                level_layout.addWidget(level)
+                self.table.setCellWidget(row, 4, level_widget)
+                volume_widget = QWidget(self.table)
+                volume_widget.setObjectName(f"channel_volume_widget_{channel + 1}")
+                volume_layout = QHBoxLayout(volume_widget)
+                volume_layout.setContentsMargins(4, 0, 4, 0)
+                volume_layout.setSpacing(8)
+                level_slider = QSlider(Qt.Orientation.Horizontal, volume_widget)
                 level_slider.setObjectName(f"channel_volume_slider_{channel + 1}")
                 level_slider.setRange(0, 200)
                 level_slider.setValue(channel_volumes.get(channel, 100))
-                level_slider.setStyleSheet("QSlider { background: transparent; }")
-                if volume_changed is not None:
-                    level_slider.valueChanged.connect(lambda value, ch=channel: volume_changed(ch, value))
-                level_layout.addWidget(level, 0, 0)
-                level_layout.addWidget(level_slider, 0, 0)
-                self.table.setCellWidget(row, 4, level_widget)
+                level_slider.setMinimumWidth(130)
+                level_slider.setFixedHeight(28)
+                level_slider.setToolTip(
+                    self.tr(
+                        "Volume for channel {number}: 100% is the original level; 0% is silent"
+                    ).format(number=channel + 1)
+                )
+                level_slider.setAccessibleName(
+                    self.tr("Volume for channel {number}").format(number=channel + 1)
+                )
+                level_slider.setStyleSheet(
+                    "QSlider::groove:horizontal { height: 8px; background-color: #cbd5e1; "
+                    "border: 1px solid #64748b; border-radius: 4px; } "
+                    "QSlider::sub-page:horizontal { background-color: #2563eb; "
+                    "border: 1px solid #1d4ed8; border-radius: 4px; } "
+                    "QSlider::handle:horizontal { width: 18px; margin: -6px 0; "
+                    "background-color: #ffffff; border: 2px solid #1d4ed8; border-radius: 9px; } "
+                    "QSlider::handle:horizontal:hover { background-color: #dbeafe; "
+                    "border-color: #1e40af; }"
+                )
+                volume_value = QLabel(f"{level_slider.value()}%", volume_widget)
+                volume_value.setObjectName(f"channel_volume_value_{channel + 1}")
+                volume_value.setMinimumWidth(46)
+                volume_value.setAlignment(
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                )
+                volume_value.setStyleSheet("font-weight: 600;")
+                volume_layout.addWidget(level_slider, 1)
+                volume_layout.addWidget(volume_value, 0)
+                def update_channel_volume(
+                    value: int,
+                    ch: int = channel,
+                    value_label: QLabel = volume_value,
+                ) -> None:
+                    value_label.setText(f"{value}%")
+                    if volume_changed is not None:
+                        volume_changed(ch, value)
+                level_slider.valueChanged.connect(update_channel_volume)
+                self.table.setCellWidget(row, 5, volume_widget)
                 lock_checkbox = QCheckBox(self.table)
                 lock_checkbox.setObjectName(f"channel_lock_{channel + 1}")
                 lock_checkbox.setChecked(channel in locked_channels)
                 if lock_changed is not None:
                     lock_checkbox.toggled.connect(lambda checked, ch=channel: lock_changed(ch, checked))
-                self.table.setCellWidget(row, 5, lock_checkbox)
+                self.table.setCellWidget(row, 6, lock_checkbox)
                 program_combo = QComboBox(self.table)
                 program_combo.setObjectName(f"channel_program_{channel + 1}")
                 for program in range(128):
@@ -832,12 +913,16 @@ class ChannelsDialog(QDialog):
                     program_combo.setToolTip(tooltip)
                 if program_changed is not None:
                     program_combo.currentIndexChanged.connect(lambda value, ch=channel: program_changed(ch, value))
-                self.table.setCellWidget(row, 6, program_combo)
+                self.table.setCellWidget(row, 7, program_combo)
                 self.channel_rows[channel] = row
         self.table.resizeColumnsToContents()
-        self.table.setColumnWidth(1, 140)
-        self.table.setColumnWidth(4, 120)
-        self.table.setColumnWidth(6, 220)
+        self.table.setColumnWidth(1, 150)
+        self.table.setColumnWidth(2, 56)
+        self.table.setColumnWidth(3, 56)
+        self.table.setColumnWidth(4, 100)
+        self.table.setColumnWidth(5, 200)
+        self.table.setColumnWidth(6, 56)
+        self.table.setColumnWidth(7, 230)
 
     def clear_levels(self) -> None:
         for row in self.channel_rows.values():
@@ -851,7 +936,7 @@ class ChannelsDialog(QDialog):
         row = self.channel_rows.get(channel)
         if row is None:
             return
-        combo = self.table.cellWidget(row, 6)
+        combo = self.table.cellWidget(row, 7)
         if not isinstance(combo, QComboBox):
             return
         if combo.currentIndex() == program:
@@ -1883,7 +1968,12 @@ class MainWindow(QMainWindow):
         self.pianola_note_font_size = self.settings.pianola_note_font_size()
         self.pianola_octave_designation = self.settings.pianola_octave_designation()
         self._pause_requested = False
+        self._song_settings_timer = QTimer(self)
+        self._song_settings_timer.setSingleShot(True)
+        self._song_settings_timer.setInterval(700)
+        self._song_settings_timer.timeout.connect(self._save_scheduled_song_settings)
         self._current_file: str | None = None
+        self._song_store: SongSettingsStore | None = None
         self.channel_labels: dict[int, str] = {}
         self.lyrics_encoding: str | None = None
         self.player.sequence.set_text_encoding(None)
@@ -2061,6 +2151,9 @@ class MainWindow(QMainWindow):
         self.user_guide_action = QAction(self.tr("User Guide"), self)
         self.user_guide_action.setObjectName("user_guide_action")
         self.user_guide_action.triggered.connect(self._show_user_guide)
+        self.channel_track_guide_action = QAction(self.tr("Channels and Tracks"), self)
+        self.channel_track_guide_action.setObjectName("channel_track_guide_action")
+        self.channel_track_guide_action.triggered.connect(self._show_channel_track_guide)
         self.about_action = QAction(self.tr("About"), self)
         self.about_action.setObjectName("about_action")
         self.about_action.triggered.connect(self._show_about_dialog)
@@ -2416,6 +2509,7 @@ class MainWindow(QMainWindow):
         help_menu.setObjectName("help_menu")
         help_menu.addAction(self.help_contents_action)
         help_menu.addAction(self.user_guide_action)
+        help_menu.addAction(self.channel_track_guide_action)
         help_menu.addAction(self.about_action)
 
     def _refresh_recent_files_menu(self) -> None:
@@ -2963,6 +3057,12 @@ class MainWindow(QMainWindow):
     def _show_user_guide(self) -> None:
         self._show_markdown_help(self._user_guide_path(), self.tr("User Guide"))
 
+    def _show_channel_track_guide(self) -> None:
+        self._show_markdown_help(
+            self._localized_doc_path("channel-and-track.md"),
+            self.tr("Channels and Tracks"),
+        )
+
     def _show_markdown_help(self, path: Path, window_title: str) -> None:
         try:
             markdown = path.read_text(encoding="utf-8")
@@ -3256,6 +3356,7 @@ class MainWindow(QMainWindow):
             ),
             3000,
         )
+        self._mark_song_settings_dirty()
 
     def _set_channel_solo(self, channel: int, solo: bool) -> None:
         self.player.set_channel_solo(channel, solo)
@@ -3266,6 +3367,7 @@ class MainWindow(QMainWindow):
             ),
             3000,
         )
+        self._mark_song_settings_dirty()
 
     def _set_channel_program(self, channel: int, value: int) -> None:
         self.player.set_channel_program(channel, value)
@@ -3273,6 +3375,7 @@ class MainWindow(QMainWindow):
             self.tr("Channel {number} program {value}").format(number=channel + 1, value=value),
             3000,
         )
+        self._mark_song_settings_dirty()
 
     def _set_channel_locked(self, channel: int, locked: bool) -> None:
         self.player.set_channel_locked(channel, locked)
@@ -3283,6 +3386,7 @@ class MainWindow(QMainWindow):
             ),
             3000,
         )
+        self._mark_song_settings_dirty()
 
     def _set_channel_volume(self, channel: int, value: int) -> None:
         self.player.set_channel_volume_percent(channel, value)
@@ -3291,6 +3395,7 @@ class MainWindow(QMainWindow):
             3000,
         )
         self.channels_dialog.clear_levels()
+        self._mark_song_settings_dirty()
 
     def _set_channel_label(self, channel: int, label: str) -> None:
         text = label.strip() or self._default_channel_label(channel)
@@ -3299,12 +3404,14 @@ class MainWindow(QMainWindow):
             self.tr("Channel {number} label updated").format(number=channel + 1),
             3000,
         )
+        self._mark_song_settings_dirty()
 
     def _mute_all_channels(self) -> None:
         channels = self.player.sequence.used_channels()
         for channel in channels:
             self.player.set_channel_muted(channel, True)
         self._refresh_channels_dialog()
+        self._mark_song_settings_dirty()
         self.statusBar().showMessage(self.tr("All channels muted"), 3000)
 
     def _unmute_all_channels(self) -> None:
@@ -3312,6 +3419,7 @@ class MainWindow(QMainWindow):
         for channel in channels:
             self.player.set_channel_muted(channel, False)
         self._refresh_channels_dialog()
+        self._mark_song_settings_dirty()
         self.statusBar().showMessage(self.tr("All channels unmuted"), 3000)
 
     def _clear_channel_solos(self) -> None:
@@ -3319,6 +3427,7 @@ class MainWindow(QMainWindow):
         for channel in channels:
             self.player.set_channel_solo(channel, False)
         self._refresh_channels_dialog()
+        self._mark_song_settings_dirty()
         self.statusBar().showMessage(self.tr("Channel solos cleared"), 3000)
 
     def _reset_channel_volumes(self) -> None:
@@ -3328,6 +3437,7 @@ class MainWindow(QMainWindow):
         if self.channels_dialog is not None:
             self.channels_dialog.clear_levels()
         self._refresh_channels_dialog()
+        self._mark_song_settings_dirty()
         self.statusBar().showMessage(self.tr("Channel volumes reset"), 3000)
 
     def _unlock_all_channel_programs(self) -> None:
@@ -3335,6 +3445,7 @@ class MainWindow(QMainWindow):
         for channel in channels:
             self.player.set_channel_locked(channel, False)
         self._refresh_channels_dialog()
+        self._mark_song_settings_dirty()
         self.statusBar().showMessage(self.tr("Program locks cleared"), 3000)
 
     def _default_channel_label(self, channel: int) -> str:
@@ -3351,11 +3462,110 @@ class MainWindow(QMainWindow):
     def _song_settings_dir(self) -> Path:
         return Path.home() / ".dmidiplayer"
 
+    def _get_song_store(self) -> SongSettingsStore:
+        if self._song_store is None:
+            self._song_store = SongSettingsStore(self._song_settings_dir())
+        return self._song_store
+
     def _song_settings_path(self, file_name: str | None = None) -> Path | None:
         target = file_name or self._current_file
         if not target:
             return None
         return self._song_settings_dir() / f"{Path(target).name}.cfg"
+
+    @staticmethod
+    def _convert_cpp_song_settings(path: Path, target: str) -> str | None:
+        """Convert a C++ dmidiplayer .cfg into the Python-port format.
+
+        The original files are only read; they are never rewritten.  Unknown
+        or malformed files return None and the Python port starts with its
+        normal defaults.
+        """
+        source = configparser.ConfigParser()
+        try:
+            source.read(path, encoding="utf-8")
+        except (OSError, configparser.Error):
+            return None
+        if not source.has_section("Global"):
+            return None
+        stored_file = source.get("Global", "file", fallback="")
+        if not stored_file:
+            return None
+        try:
+            if Path(stored_file).expanduser().resolve() != Path(target).expanduser().resolve():
+                return None
+        except OSError:
+            return None
+
+        converted = configparser.ConfigParser()
+        encoding = source.get("Global", "encoding", fallback="auto").strip()
+        known_encodings = {
+            "ascii": "latin-1",
+            "utf-8": "utf-8",
+            "utf8": "utf-8",
+            "latin-1": "latin-1",
+            "latin1": "latin-1",
+            "iso-8859-1": "latin-1",
+            "windows-1252": "cp1252",
+            "cp1252": "cp1252",
+        }
+        encoding = known_encodings.get(encoding.casefold(), "auto" if not encoding else encoding)
+        converted["song"] = {
+            "file": target,
+            "encoding": encoding,
+            "transpose": source.get("Global", "pitch", fallback="0"),
+            "tempo": source.get("Global", "timeskew", fallback="100"),
+            "volume": source.get("Global", "volume", fallback="100"),
+        }
+        for section in source.sections():
+            if section == "Global":
+                continue
+            match = re.fullmatch(
+                r"MIDI Channel\s+(\d+)",
+                unquote(section).strip(),
+                re.IGNORECASE,
+            )
+            if not match:
+                continue
+            number = int(match.group(1))
+            if number < 1 or number > 16:
+                continue
+            converted[f"channel{number}"] = {
+                "label": source.get(section, "name", fallback=f"Channel {number}"),
+                "volume": source.get(section, "level", fallback="100"),
+                "program": source.get(section, "patch", fallback="0"),
+                "solo": source.get(section, "solo", fallback="false"),
+                "mute": source.get(section, "muted", fallback="false"),
+                "lock": source.get(section, "locked", fallback="false"),
+            }
+        output = io.StringIO()
+        converted.write(output)
+        return output.getvalue()
+
+    @staticmethod
+    def _legacy_python_cfg_matches(path: Path, target: str) -> bool:
+        """Return True only for a Python-port .cfg belonging to target.
+
+        The C++ player uses a different format (``[Global]`` and URL-encoded
+        ``[MIDI Channel N]`` sections).  Those files live in the same directory
+        and must never be overwritten with the Python format.
+        """
+        if not path.exists():
+            return True
+        config = configparser.ConfigParser()
+        try:
+            config.read(path, encoding="utf-8")
+        except (OSError, configparser.Error):
+            return False
+        if not config.has_section("song"):
+            return False
+        stored_file = config.get("song", "file", fallback="")
+        if not stored_file:
+            return True
+        try:
+            return Path(stored_file).expanduser().resolve() == Path(target).expanduser().resolve()
+        except OSError:
+            return False
 
     def _current_lyrics_encoding(self) -> str | None:
         if self.lyrics_dialog is not None:
@@ -3372,6 +3582,7 @@ class MainWindow(QMainWindow):
         if self.lyrics_dialog is None:
             return
         self._set_lyrics_encoding(self.lyrics_dialog.selected_encoding())
+        self._mark_song_settings_dirty()
 
     def _current_song_settings(self) -> configparser.ConfigParser:
         config = configparser.ConfigParser()
@@ -3397,24 +3608,98 @@ class MainWindow(QMainWindow):
             }
         return config
 
-    def save_song_settings(self) -> None:
+    def _serialize_song_settings(self, config: configparser.ConfigParser) -> str:
+        output = io.StringIO()
+        config.write(output)
+        return output.getvalue()
+
+    def _mark_song_settings_dirty(self) -> None:
+        if self.auto_song_settings and self._current_file:
+            self._song_settings_timer.start()
+
+    def _save_scheduled_song_settings(self) -> None:
+        if self.auto_song_settings and self._current_file:
+            self.save_song_settings(show_status=False)
+
+    def _flush_song_settings(self) -> None:
+        self._song_settings_timer.stop()
+        if self.auto_song_settings and self._current_file:
+            self.save_song_settings(show_status=False)
+
+    def save_song_settings(self, show_status: bool = True) -> None:
         path = self._song_settings_path()
-        if path is None:
+        target = self._current_file
+        if path is None or target is None:
             return
-        path.parent.mkdir(parents=True, exist_ok=True)
         config = self._current_song_settings()
-        with path.open("w", encoding="utf-8") as handle:
-            config.write(handle)
-        self.statusBar().showMessage(self.tr("Saved song settings to {name}").format(name=path.name), 5000)
+        content = self._serialize_song_settings(config)
+        try:
+            self._get_song_store().save_settings(target, content)
+        except Exception as exc:  # pragma: no cover - database I/O failure
+            self.statusBar().showMessage(
+                self.tr("Could not save song settings: {error}").format(error=exc),
+                10000,
+            )
+        # Keep the legacy per-song .cfg for older versions and for users who
+        # already have these files.  The SQLite store is authoritative.
+        if self._legacy_python_cfg_matches(path, target):
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            except OSError as exc:
+                if show_status:
+                    self.statusBar().showMessage(
+                        self.tr("Could not write song settings: {error}").format(error=exc),
+                        10000,
+                    )
+        if show_status:
+            self.statusBar().showMessage(self.tr("Saved song settings to {name}").format(name=path.name), 5000)
 
     def load_song_settings(self) -> bool:
+        target = self._current_file
         path = self._song_settings_path()
-        if path is None or not path.exists():
-            if path is not None:
-                self.statusBar().showMessage(self.tr("Song settings not found: {name}").format(name=path.name), 5000)
+        if target is None or path is None:
+            return False
+        content: str | None = None
+        try:
+            content = self._get_song_store().load_settings(target)
+        except Exception as exc:  # pragma: no cover - database I/O failure
+            self.statusBar().showMessage(
+                self.tr("Could not read song settings: {error}").format(error=exc),
+                10000,
+            )
+        if content is None and path.exists() and self._legacy_python_cfg_matches(path, target):
+            # Migrate a legacy Python-port .cfg.  C++ .cfg files and configs
+            # belonging to another path with the same basename are left alone.
+            legacy = path.read_text(encoding="utf-8")
+            content = legacy
+            try:
+                self._get_song_store().save_settings(target, legacy)
+            except Exception:
+                pass
+        if content is None and path.exists():
+            converted = self._convert_cpp_song_settings(path, target)
+            if converted is not None:
+                content = converted
+                try:
+                    self._get_song_store().save_settings(target, converted)
+                except Exception:
+                    pass
+        if content is None:
+            self.statusBar().showMessage(
+                self.tr("Song settings not found: {name}").format(name=path.name),
+                5000,
+            )
             return False
         config = configparser.ConfigParser()
-        config.read(path, encoding="utf-8")
+        try:
+            config.read_string(content)
+        except configparser.Error:
+            self.statusBar().showMessage(
+                self.tr("Song settings are invalid: {name}").format(name=path.name),
+                5000,
+            )
+            return False
         song = config["song"] if config.has_section("song") else {}
         encoding = song.get("encoding", "auto")
         self._set_lyrics_encoding(None if encoding == "auto" else encoding)
@@ -4084,6 +4369,7 @@ class MainWindow(QMainWindow):
         return self._is_openable_song_file(path) or self._is_playlist_file(path)
 
     def load_file(self, file_name: str, autoplay: bool | None = None) -> None:
+        self._flush_song_settings()
         self.statusBar().showMessage(self.tr("Loading {name}").format(name=Path(file_name).name))
         try:
             self.player.load_file(file_name)
@@ -4120,6 +4406,11 @@ class MainWindow(QMainWindow):
         self.settings.add_recent_file(file_name)
         self._refresh_recent_files_menu()
         self._current_file = file_name
+        if self.auto_song_settings:
+            try:
+                self._get_song_store().record_opened(file_name)
+            except Exception:
+                pass
         self._set_lyrics_encoding(None)
         self._reset_channel_labels()
         if self.auto_song_settings:
@@ -4308,16 +4599,19 @@ class MainWindow(QMainWindow):
         self.player.set_tempo_percent(value)
         self.transport_summary_label.setText(self.tr("{bpm:.0f} BPM").format(bpm=120 * value / 100))
         self._update_time_label(self.position.value(), self.position.maximum())
+        self._mark_song_settings_dirty()
 
     def _set_pitch_shift(self, value: int) -> None:
         self.player.set_pitch_shift(value)
         self.transport_pitch_label.setText(str(value))
+        self._mark_song_settings_dirty()
 
     def _set_volume_percent(self, value: int) -> None:
         self.player.set_volume_percent(value)
         self.transport_volume_label.setText(f"{value}%")
         with QSignalBlocker(self.master_volume_slider):
             self.master_volume_slider.setValue(value)
+        self._mark_song_settings_dirty()
 
     def _master_volume_slider_changed(self, value: int) -> None:
         if self.volume_control.value() == value:
@@ -4440,10 +4734,13 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, self.tr("MIDI output"), message)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._flush_song_settings()
         self._save_window_geometry()
         for attribute_name, geometry_key in DIALOG_GEOMETRY_KEYS.items():
             self._save_dialog_geometry(getattr(self, attribute_name), geometry_key)
         self.stop()
+        if self._song_store is not None:
+            self._song_store.close()
         if hasattr(self.output, "close"):
             self.output.close()
         super().closeEvent(event)

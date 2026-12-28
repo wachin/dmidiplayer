@@ -71,7 +71,7 @@ class FakeSettings:
     DEFAULT_PERCUSSION_CHANNEL = 10
     DEFAULT_AUTO_PLAY_ON_LOAD = True
     DEFAULT_PLAYLIST_AUTO_ADVANCE = True
-    DEFAULT_AUTO_SONG_SETTINGS = False
+    DEFAULT_AUTO_SONG_SETTINGS = True
     DEFAULT_QT_STYLE = "system"
     DEFAULT_FORCE_DARK_MODE = False
     DEFAULT_USE_INTERNAL_ICON_THEME = False
@@ -1381,12 +1381,12 @@ class AppPlaylistTest(unittest.TestCase):
             ):
                 window = MainWindow([str(path)])
                 dialog = window._ensure_channels_dialog()
-                dialog.resize(700, 330)
+                dialog.resize(820, 360)
                 dialog.move(45, 55)
 
                 window._set_dialog_visibility("channels_dialog", window._create_channels_dialog, False)
 
-                self.assertEqual(FakeSettings.dialog_geometry_values.get("channels"), (45, 55, 700, 330))
+                self.assertEqual(FakeSettings.dialog_geometry_values.get("channels"), (45, 55, 820, 360))
 
     def test_dialog_geometry_is_restored_when_channels_dialog_is_created(self) -> None:
         FakeSettings.dialog_geometry_values = {"channels": (32, 48, 710, 340)}
@@ -1401,7 +1401,7 @@ class AppPlaylistTest(unittest.TestCase):
                 window = MainWindow([str(path)])
                 dialog = window._ensure_channels_dialog()
 
-                self.assertEqual((dialog.x(), dialog.y(), dialog.width(), dialog.height()), (32, 48, 710, 340))
+                self.assertEqual((dialog.x(), dialog.y(), dialog.width(), dialog.height()), (0, 48, 820, 360))
 
     def test_lyrics_action_opens_dialog(self) -> None:
         shown: list[str] = []
@@ -1493,18 +1493,47 @@ class AppPlaylistTest(unittest.TestCase):
                 self.assertIsInstance(dialog.table.cellWidget(0, 2), QCheckBox)
                 self.assertIsInstance(dialog.table.cellWidget(0, 3), QCheckBox)
                 self.assertIsInstance(dialog.table.cellWidget(0, 4), QWidget)
-                self.assertIsInstance(dialog.table.cellWidget(0, 5), QCheckBox)
-                self.assertIsInstance(dialog.table.cellWidget(0, 6), QComboBox)
+                self.assertIsInstance(dialog.table.cellWidget(0, 5), QWidget)
+                self.assertIsInstance(dialog.table.cellWidget(0, 6), QCheckBox)
+                self.assertIsInstance(dialog.table.cellWidget(0, 7), QComboBox)
                 level_widget = dialog.table.cellWidget(0, 4)
-                self.assertIsInstance(level_widget.findChild(QSlider), QSlider)
+                volume_widget = dialog.table.cellWidget(0, 5)
+                self.assertIsInstance(volume_widget.findChild(QSlider), QSlider)
                 self.assertIsInstance(level_widget.findChild(QProgressBar), QProgressBar)
-                self.assertEqual(dialog.table.cellWidget(0, 6).currentIndex(), 10)
-                self.assertEqual(dialog.table.cellWidget(1, 6).currentIndex(), 20)
-                self.assertIn("Music Box", dialog.table.cellWidget(0, 6).currentText())
+                self.assertEqual(dialog.table.cellWidget(0, 7).currentIndex(), 10)
+                self.assertEqual(dialog.table.cellWidget(1, 7).currentIndex(), 20)
+                self.assertIn("Music Box", dialog.table.cellWidget(0, 7).currentText())
                 self.assertEqual(
                     [action.text() for action in dialog.tools_button.menu().actions() if not action.isSeparator()],
                     ["Mute All", "Unmute All", "Clear Solos", "Reset Volumes", "Unlock Programs"],
                 )
+
+    def test_channels_dialog_volume_controls_are_visible_and_labeled(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir, "multi.mid")
+            write_multichannel_midi(path)
+            with (
+                patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+                patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+            ):
+                window = MainWindow([str(path)])
+                dialog = window._ensure_channels_dialog()
+
+                headers = [
+                    dialog.table.horizontalHeaderItem(column).text()
+                    for column in range(dialog.table.columnCount())
+                ]
+                self.assertIn("Activity", headers)
+                self.assertIn("Volume", headers)
+                self.assertIsInstance(dialog.findChild(QLabel, "channels_hint_label"), QLabel)
+                volume_widget = dialog.table.cellWidget(0, 5)
+                slider = volume_widget.findChild(QSlider)
+                value = volume_widget.findChild(QLabel, "channel_volume_value_1")
+                self.assertEqual(value.text(), "100%")
+                self.assertIn("QSlider::handle:horizontal", slider.styleSheet())
+                self.assertIn("QSlider::groove:horizontal", slider.styleSheet())
+                self.assertTrue(slider.toolTip())
+                window.close()
 
     def test_pianola_dialog_shows_only_channels_with_midi(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1910,7 +1939,7 @@ class AppPlaylistTest(unittest.TestCase):
             ):
                 window = MainWindow([str(path)])
                 dialog = window._ensure_channels_dialog()
-                program_combo = dialog.table.cellWidget(0, 6)
+                program_combo = dialog.table.cellWidget(0, 7)
 
                 program_combo.setCurrentIndex(33)
 
@@ -1928,7 +1957,7 @@ class AppPlaylistTest(unittest.TestCase):
             ):
                 window = MainWindow([str(path)])
                 dialog = window._ensure_channels_dialog()
-                lock_checkbox = dialog.table.cellWidget(0, 5)
+                lock_checkbox = dialog.table.cellWidget(0, 6)
 
                 lock_checkbox.setChecked(True)
 
@@ -1946,9 +1975,11 @@ class AppPlaylistTest(unittest.TestCase):
             ):
                 window = MainWindow([str(path)])
                 dialog = window._ensure_channels_dialog()
-                volume_slider = dialog.table.cellWidget(0, 4).findChild(QSlider)
+                volume_widget = dialog.table.cellWidget(0, 5)
+                volume_slider = volume_widget.findChild(QSlider)
 
                 volume_slider.setValue(60)
+                self.assertIn("60%", volume_widget.findChild(QLabel, "channel_volume_value_1").text())
 
                 self.assertEqual(window.player.channel_volume_percent(0), 60)
                 self.assertEqual(window.statusBar().currentMessage(), "Channel 1 volume 60%")
@@ -3238,7 +3269,7 @@ class AppPlaylistTest(unittest.TestCase):
             self.assertEqual(dialog.general_solo_volume_reduction.value(), 50)
             self.assertTrue(dialog.general_auto_play_on_load.isChecked())
             self.assertTrue(dialog.general_playlist_auto_advance.isChecked())
-            self.assertFalse(dialog.general_auto_song_settings.isChecked())
+            self.assertTrue(dialog.general_auto_song_settings.isChecked())
             self.assertFalse(dialog.general_force_dark_mode.isChecked())
             self.assertFalse(dialog.general_use_internal_icon_theme.isChecked())
             self.assertEqual(dialog.general_qt_style.currentData(), "system")
@@ -3443,6 +3474,34 @@ class AppPlaylistTest(unittest.TestCase):
                 self.assertEqual(window.player.muted_channels(), {1})
                 self.assertEqual(window.player.locked_channels(), {1})
 
+    def test_song_settings_database_restores_volume_and_history(self) -> None:
+        FakeSettings.auto_song_settings_value = True
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir, "song.mid")
+            write_multichannel_midi(path)
+            settings_dir = Path(tmpdir, ".dmidiplayer")
+            with (
+                patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+                patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+                patch.object(MainWindow, "_song_settings_dir", return_value=settings_dir),
+            ):
+                window = MainWindow([str(path)])
+                window.player.set_channel_volume_percent(0, 42)
+                window._flush_song_settings()
+                store = window._get_song_store()
+                self.assertTrue((settings_dir / "song-settings.sqlite3").exists())
+                history = store.known_files()
+                expected = str(path.resolve())
+                self.assertEqual([row["path"] for row in history], [expected])
+                window.close()
+
+                restored = MainWindow([str(path)])
+                self.assertEqual(restored.player.channel_volume_percent(0), 42)
+                self.assertEqual(
+                    restored._get_song_store().known_files()[0]["open_count"], 2
+                )
+                restored.close()
+
     def test_song_settings_can_auto_load_for_a_song(self) -> None:
         FakeSettings.auto_song_settings_value = True
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -3489,6 +3548,41 @@ class AppPlaylistTest(unittest.TestCase):
                 self.assertEqual(window.player.channel_program(0), 12)
                 self.assertEqual(window.player.solo_channels(), {0})
                 self.assertEqual(window.player.locked_channels(), {0})
+
+    def test_cpp_song_settings_file_is_not_overwritten(self) -> None:
+        FakeSettings.auto_song_settings_value = True
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir, "song.mid")
+            write_multichannel_midi(path)
+            settings_dir = Path(tmpdir, ".dmidiplayer")
+            settings_dir.mkdir()
+            cpp_cfg = settings_dir / "song.mid.cfg"
+            cpp_text = "\n".join(
+                [
+                    "[Global]",
+                    f"file={path}",
+                    "pitch=0",
+                    "timeskew=100",
+                    "volume=100",
+                    "",
+                    "[MIDI%20Channel%20%201]",
+                    "level=80",
+                    "name=C++ label",
+                ]
+            )
+            cpp_cfg.write_text(cpp_text, encoding="utf-8")
+            with (
+                patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+                patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+                patch.object(MainWindow, "_song_settings_dir", return_value=settings_dir),
+            ):
+                window = MainWindow([str(path)])
+                self.assertEqual(window.channel_labels[0], "C++ label")
+                self.assertEqual(window.player.channel_volume_percent(0), 80)
+                window.player.set_channel_volume_percent(0, 33)
+                window.close()
+            self.assertEqual(cpp_cfg.read_text(encoding="utf-8"), cpp_text)
+            self.assertTrue((settings_dir / "song-settings.sqlite3").exists())
 
     def test_saved_qt_style_is_applied_on_startup(self) -> None:
         if "Fusion" not in available_qt_styles():
@@ -3863,8 +3957,9 @@ class AppPlaylistTest(unittest.TestCase):
             window.about_action.trigger()
             window.help_contents_action.trigger()
             window.user_guide_action.trigger()
+            window.channel_track_guide_action.trigger()
 
-            self.assertEqual(dialogs, ["About", "Help Contents", "User Guide"])
+            self.assertEqual(dialogs, ["About", "Help Contents", "User Guide", "Channels and Tracks"])
             about_html = window._about_html()
             self.assertIn("Python/PyQt6 port", about_html)
             self.assertIn("Pedro Lopez-Cabanillas", about_html)
@@ -4031,7 +4126,7 @@ class AppPlaylistTest(unittest.TestCase):
                 window = MainWindow([str(path)])
                 dialog = window._ensure_channels_dialog()
 
-                program_combo = dialog.table.cellWidget(0, 6)
+                program_combo = dialog.table.cellWidget(0, 7)
                 self.assertIsInstance(program_combo, QComboBox)
                 self.assertEqual(program_combo.toolTip(), "Bank 2051 (MSB 16, LSB 3)")
                 self.assertEqual(dialog.table.item(0, 0).toolTip(), "Bank 2051 (MSB 16, LSB 3)")

@@ -389,6 +389,11 @@ Drumstick documentation. It is the target list for the whole migration.
 - [x] Auxiliary windows are reachable from `View` and `File -> Play List...`;
   the duplicate `Window` menu was removed.
 - [x] Original SVG icons for the Channels, Piano Player and Lyrics actions.
+- [x] Channels window UX: separate Activity/Volume columns, visible slider
+  groove/handle, percentage readout, tooltips and an explanatory hint.
+- [x] SQLite song-settings database keyed by full path, with opened-file history
+  and legacy `.cfg` migration; automatic save/load enabled by default.
+- [x] Spanish and English `channel-and-track.md` tutorials, linked from Help.
 - [x] Main window now includes a transport summary panel with large time and compact tempo/volume/pitch readouts closer to the original reference.
 - [x] Main window file summary now shows both song title and filename when they differ.
 - [x] Main window now includes a compact playback indicator strip beside the file summary, closer to the original reference.
@@ -618,9 +623,9 @@ Notes:
 - After `compileall`, generated `__pycache__` directories can be removed if
   desired.
 - With a Sonivox library available (system or local build) the complete suite
-  reports **382 passed, 1 skipped**; without one the three Sonivox tests are
-  skipped and the result is **379 passed, 4 skipped**.  The remaining skip is
-  an optional ALSA fixture that is not present in every checkout.
+  reports **389 passed**; without one the three Sonivox tests are
+  skipped and the result is **386 passed, 3 skipped**.  An optional ALSA
+  fixture can add one more skip when `/dev/snd/seq` is unavailable.
 - UI layout tests render offscreen at 1360x768 and 1920x1080 and assert that
   every keyboard of every tab is inside its page, so they catch key clipping
   without a physical display.
@@ -724,7 +729,7 @@ than assuming the previous roadmap notes were correct.
 ### Verification
 
 - `QT_QPA_PLATFORM=offscreen PYTHONPATH=drumstick:dmidiplayer python3 -m pytest tests -q`
-  -> 382 passed, 1 skipped with a Sonivox library; 379 passed, 4 skipped without one.
+  -> 389 passed with a Sonivox library; 386 passed, 3 skipped without one.
 - Offscreen screenshots were used during the audit but are not kept in the
   repository.
 - The six original files in `MIDI-Karaoke/` are loaded and analysed by

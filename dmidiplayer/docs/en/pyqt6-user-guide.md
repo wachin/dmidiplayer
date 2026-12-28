@@ -53,26 +53,22 @@ to open a MIDI file or playlist.
   first one.
 - `Shuffle Playlist`: choose the next playlist song randomly instead of in
   order.
-- `Auto-Play On Load`: start playback automatically after loading a file.
+- `Auto-Play On Load`: start playback automatically after loading a file. It is
+  enabled by default and can be disabled in Preferences.
 - `Playlist Auto-Advance`: automatically continue to the next playlist item
   when a song finishes.
 
-## Window Menu
-
-- `Main Window`: bring the main player window to the front.
-- `Play List`: show or hide the playlist manager window.
-- `Channels`: show or hide the channels window.
-- `Piano Player`: show or hide the Piano Player window.
-- `Lyrics`: show or hide the Lyrics window.
-
 ## View Menu
 
-- `Channels`: open the channel activity window.
+- `Channels`: open the channels window, including activity and volume.
+- `Piano Player`: open the Piano Player keyboards.
 - `Lyrics`: open the text and lyrics window for the current song.
+- `Rhythm`: show or hide the rhythm panel.
 - `Toolbar`: show or hide the main toolbar.
 - `Status bar`: show or hide the status bar at the bottom.
-- `Keyboard`: show or hide the piano keyboard view.
-- `Rhythm`: show or hide the rhythm panel.
+
+There is no separate `Window` menu: auxiliary windows are under `View`, and the
+playlist manager is under `File -> Play List...`.
 
 ## Tools Menu
 
@@ -402,8 +398,25 @@ The `Customize Toolbar` dialog currently provides:
 - `Move Up`
 - `Move Down`
 
-## Current Limits
+## Channels and Tracks
 
-This PyQt6 port is already useful, but some parts of the original application
-are still being ported. In particular, channel editing, lyrics, advanced player
-piano views, and song-specific settings are not complete yet.
+A track is a container of events inside the file; a channel is one of the 16
+MIDI destinations. Several tracks can share one channel, and one track can use
+several channels. For a complete explanation, examples, and how to request
+changes without ambiguity, see:
+
+- [MIDI Channels and Tracks](channel-and-track.md)
+
+## Per-Song Settings
+
+The application automatically stores, per MIDI file, each channel's volume,
+mute, solo, program lock, labels, transposition, tempo, master volume, and lyric
+encoding. The settings are restored when the same file is opened again.
+
+Persistence uses a SQLite database named `song-settings.sqlite3` inside
+`~/.dmidiplayer`; `.cfg` files written by the port are also kept for
+compatibility, while C++ player files (`[Global]` / `[MIDI Channel …]`) are
+imported on first use and left untouched on disk. The opened-file history is
+stored in the same database. The option
+`Automatically load and save song settings` is enabled by default. To open a
+file without restoring its settings, temporarily disable it in Preferences.

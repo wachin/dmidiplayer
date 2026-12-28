@@ -50,6 +50,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 #### Changed
 
+- **Channels window redesigned for clarity.**  Activity is now a separate
+  meter, Volume has its own column with a clear groove, blue fill, white handle
+  and percentage readout, and the table explains the controls with a short
+  hint. The dialog opens larger and includes accessible names/tooltips.
+- **Per-song settings now persist automatically by default.**  A SQLite
+  database `song-settings.sqlite3` records every loaded file, its full path,
+  open count and timestamps, and stores the per-file channel volumes,
+  mute/solo/lock, programs, labels, transposition, tempo, master volume and
+  lyric encoding. Legacy `.cfg` files written by the Python port are migrated
+  and still written as a compatibility copy.
+- Existing C++ `.cfg` song settings (`[Global]` and `[MIDI Channel N]`) are
+  imported read-only into SQLite on first use; the original files are not
+  rewritten.
+- Added original documentation about the difference between MIDI tracks and
+  channels in Spanish and English, linked from the Help index and a new
+  `Help -> Channels and Tracks` action.
+- Updated the user guides to remove the obsolete `Window` menu and keyboard
+  view references.
+
 - Added original SVG icons for `View -> Channels`, `View -> Piano Player` and
   `View -> Lyrics`: a mixer/fader, a piano keyboard with a note, and a lyrics
   speech bubble with a music note.  They are applied directly and do not depend
@@ -224,7 +243,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **382 passed, 1 skipped** with a Sonivox library available (system or local build); **379 passed, 4 skipped** without one.
+- Full suite: **389 passed** with a Sonivox library available (system or local build); **386 passed, 3 skipped** without one.
 
 #### Verification limits
 

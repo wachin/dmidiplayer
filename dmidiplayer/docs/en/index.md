@@ -5,6 +5,7 @@
 For the current Python interface, start here:
 
 - [dmidiplayer PyQt6 User Guide](pyqt6-user-guide.md)
+- [MIDI Channels and Tracks](channel-and-track.md)
 
 ## Introduction
 
