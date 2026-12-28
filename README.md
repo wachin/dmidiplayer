@@ -37,7 +37,28 @@ code are.
 ## Drumstick utilities
 
 The ten utilities from `drumstick/utils` are ported under
-`drumstick/drumstick_py/utils` and have local launchers in `drumstick/`:
+`drumstick/drumstick_py/utils`.  For convenient launching from the repository
+root there are `.sh` scripts with the same names:
+
+``` bash
+./dmidiplayer_py.sh                     # dmidiplayer PyQt6
+./drumstick_py.sh                       # interactive utility menu
+./drumstick_py.sh vpiano                # launch one utility directly
+./drumstick-vpiano.sh
+./drumstick-guiplayer.sh song.mid
+./drumstick-drumgrid.sh
+./drumstick-dumpwrk.sh file.wrk
+```
+
+The graphical utility scripts (`drumstick-drumgrid.sh`,
+`drumstick-guiplayer.sh` and `drumstick-vpiano.sh`) can be launched from a
+file manager or terminal.  The CLI utilities have analogous
+`drumstick-dumpsmf.sh`, `drumstick-dumpwrk.sh`, `drumstick-dumprmi.sh`,
+`drumstick-dumpmid.sh`, `drumstick-playsmf.sh`, `drumstick-metronome.sh` and
+`drumstick-sysinfo.sh` scripts.  `drumstick_py.sh` without arguments shows a
+numbered menu; with a utility name and arguments it dispatches directly.
+
+The ten utilities also have local launchers in `drumstick/`:
 
 - `drumstick-guiplayer-py`: graphical SMF/KAR/WRK player.
 - `drumstick-vpiano-py`: virtual piano with configurable MIDI input/output.

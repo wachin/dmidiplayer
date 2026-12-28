@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +79,37 @@ class DrumstickCliUtilityTest(unittest.TestCase):
             launcher = root / f"drumstick-{name}-py"
             self.assertTrue(launcher.is_file(), launcher)
             self.assertTrue(launcher.stat().st_mode & 0o111, launcher)
+
+    def test_root_launchers_and_utility_dispatcher(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        names = ["dmidiplayer_py.sh", "drumstick_py.sh"]
+        names.extend(
+            f"drumstick-{name}.sh"
+            for name in (
+                "dumpsmf", "dumpwrk", "dumprmi", "dumpmid", "playsmf",
+                "metronome", "sysinfo", "drumgrid", "guiplayer", "vpiano",
+            )
+        )
+        for name in names:
+            launcher = root / name
+            self.assertTrue(launcher.is_file(), launcher)
+            self.assertTrue(launcher.stat().st_mode & 0o111, launcher)
+        result = subprocess.run(
+            [str(root / "drumstick_py.sh"), "--list"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("vpiano", result.stdout.splitlines())
+        result = subprocess.run(
+            [str(root / "dmidiplayer_py.sh"), "--help"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn("dmidiplayer PyQt6 port", result.stdout)
 
     def test_sysinfo_prints_driver_summary(self) -> None:
         output = io.StringIO()

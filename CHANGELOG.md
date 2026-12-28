@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Root launchers (2026-12-28)
+
+- Added repository-root `.sh` launchers for the main application
+  (`dmidiplayer_py.sh`), the Drumstick utility dispatcher/menu
+  (`drumstick_py.sh`) and each utility under `drumstick/drumstick_py/utils`.
+- The dispatcher accepts utility names and arguments, for example
+  `./drumstick_py.sh vpiano` or `./drumstick_py.sh guiplayer song.mid`.
+- Added launcher coverage to the utility tests.
+
 ### Automatic uchardet text-encoding detection (2026-12-28)
 
 #### Added
@@ -321,7 +330,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **428 passed** with a Sonivox library available (system or local build); **425 passed, 3 skipped** without one.
+- Full suite: **429 passed** with a Sonivox library available (system or local build); **426 passed, 3 skipped** without one.
 
 #### Verification limits
 
