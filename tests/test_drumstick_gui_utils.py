@@ -14,6 +14,7 @@ from drumstick_py.utils.drumgrid import DrumGridWindow
 from drumstick_py.utils.vpiano import ConnectionsDialog, PreferencesDialog, VPianoWindow
 from drumstick_py.utils.vpianosettings import VPianoSettings
 from drumstick_py.utils.guiplayer import GuiPlayerWindow
+from drumstick_py.utils.launcher import UTILITIES, UtilityLauncher
 from drumstick_py import SettingsFactory
 
 
@@ -91,6 +92,16 @@ class DrumstickGuiUtilityTest(unittest.TestCase):
         self.assertEqual(window.keyboard.base_octave(), 2)
         self.assertEqual(window.keyboard.num_keys(), 61)
         self.assertEqual(window.keyboard.start_key(), 1)
+        window.close()
+
+    def test_utility_launcher_lists_all_utilities(self) -> None:
+        window = UtilityLauncher()
+        labels = {entry[0]: entry[1] for entry in UTILITIES}
+        self.assertEqual(labels["dmidiplayer"], "dmidiplayer")
+        self.assertEqual(labels["vpiano"], "Virtual Piano")
+        self.assertIn("dumpsmf", labels)
+        window.arguments_edit.setText("-p 20:0 file.mid")
+        self.assertEqual(window._arguments(), ["-p", "20:0", "file.mid"])
         window.close()
 
     def test_guiplayer_uses_original_ui_and_loads_midi(self) -> None:

@@ -9,8 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Root launchers (2026-12-28)
 
 - Added repository-root `.sh` launchers for the main application
-  (`dmidiplayer_py.sh`), the Drumstick utility dispatcher/menu
+  (`dmidiplayer_py.sh`), the Drumstick utility dispatcher
   (`drumstick_py.sh`) and each utility under `drumstick/drumstick_py/utils`.
+- `drumstick_py.sh` without arguments opens a Qt chooser for dmidiplayer and
+  all graphical/CLI utilities, with an arguments field and terminal launch for
+  CLI tools.  It falls back to the terminal menu when no display is available.
 - The dispatcher accepts utility names and arguments, for example
   `./drumstick_py.sh vpiano` or `./drumstick_py.sh guiplayer song.mid`.
 - Added launcher coverage to the utility tests.
@@ -330,7 +333,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **429 passed** with a Sonivox library available (system or local build); **426 passed, 3 skipped** without one.
+- Full suite: **430 passed** with a Sonivox library available (system or local build); **427 passed, 3 skipped** without one.
 
 #### Verification limits
 

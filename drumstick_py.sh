@@ -10,6 +10,9 @@ usage() {
     cat <<'EOF'
 Uso: ./drumstick_py.sh [utilidad] [opciones...]
 
+Sin argumentos abre la ventana gráfica de utilidades.  Con el nombre de una
+utilidad la lanza directamente.
+
 Utilidades Drumstick portadas:
   drumgrid    editor/reproductor de patrones de batería
   guiplayer   reproductor gráfico de SMF/KAR/RMI/WRK
@@ -53,6 +56,10 @@ if [[ $# -gt 0 ]]; then
             exit 2
             ;;
     esac
+fi
+
+if [[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]]; then
+    exec "${PYTHON_BIN:-python3}" -m drumstick_py.utils.launcher
 fi
 
 if [[ ! -t 0 ]]; then

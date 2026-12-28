@@ -42,7 +42,7 @@ root there are `.sh` scripts with the same names:
 
 ``` bash
 ./dmidiplayer_py.sh                     # dmidiplayer PyQt6
-./drumstick_py.sh                       # interactive utility menu
+./drumstick_py.sh                       # graphical utility chooser
 ./drumstick_py.sh vpiano                # launch one utility directly
 ./drumstick-vpiano.sh
 ./drumstick-guiplayer.sh song.mid
@@ -55,8 +55,10 @@ The graphical utility scripts (`drumstick-drumgrid.sh`,
 file manager or terminal.  The CLI utilities have analogous
 `drumstick-dumpsmf.sh`, `drumstick-dumpwrk.sh`, `drumstick-dumprmi.sh`,
 `drumstick-dumpmid.sh`, `drumstick-playsmf.sh`, `drumstick-metronome.sh` and
-`drumstick-sysinfo.sh` scripts.  `drumstick_py.sh` without arguments shows a
-numbered menu; with a utility name and arguments it dispatches directly.
+`drumstick-sysinfo.sh` scripts.  `drumstick_py.sh` without arguments opens a
+Qt chooser for dmidiplayer and all ten utilities (a terminal menu is used as a
+fallback when no graphical display is available); with a utility name and
+arguments it dispatches directly.
 
 The ten utilities also have local launchers in `drumstick/`:
 
