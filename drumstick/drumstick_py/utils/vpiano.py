@@ -144,6 +144,7 @@ class VPianoWindow(QMainWindow):
         self.keyboard = PianoKeyboard(self)
         self.keyboard.setMinimumSize(700, 180)
         self.setCentralWidget(self.keyboard)
+        self.resize(1000, 300)
         self.input: object | None = None
         self.output: object | None = None
         self.input_driver_name = ""
