@@ -227,8 +227,10 @@ DMIDIPLAYER_FLUIDSYNTH_AUDIO=pulseaudio ./dmidiplayer-py -d fluidsynth
 **ALSA (QSynth / hardware)** and then the QSynth/FluidSynth input port.  The
 convenience action **Tools -> Use QSynth (ALSA)** selects ALSA and connects to
 the running QSynth input automatically; the choice and destination are saved.
-When using ALSA/QSynth, an older Python build may have left QSynth's channel 10
-melodic; restart QSynth once to clear that state.
+QSynth 1.0.3 has a known issue where MIDI channel 10 starts as a melodic
+glockenspiel instead of the percussion bank.  When dmidiplayer or Drum Grid is
+connected to QSynth/FluidSynth, they now send a GM System On reset before
+playback to restore the drum bank; updating QSynth to 1.0.5 is recommended.
 
 The Preferences option "Send MIDI reset SysEx before playback" currently
 sends a single GM Reset.  Selecting GM, GS or XG individually, as the

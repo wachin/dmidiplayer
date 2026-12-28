@@ -306,6 +306,9 @@ class DrumGridWindow(QMainWindow):
         if output is None:
             self.statusBar().showMessage(self.tr("No MIDI output connection"), 5000)
             return
+        reset = getattr(output, "reset_for_new_song", None)
+        if callable(reset):
+            reset()
         output.send_event(MidiEvent(tick=0, kind="program_change", channel=9, data=bytes([0])))
         output.send_event(MidiEvent(tick=0, kind="control_change", channel=9, data=bytes([7, 100])))
         output.send_event(MidiEvent(tick=0, kind="control_change", channel=9, data=bytes([10, 64])))

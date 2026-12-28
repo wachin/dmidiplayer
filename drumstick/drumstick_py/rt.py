@@ -515,6 +515,35 @@ class AlsaSequencerOutput(MidiOutputCompat, QObject):
             raise MidiOutputError(f"No se pudo enviar evento MIDI por ALSA: {self._alsa.error(result)}")
         self.eventSent.emit(event)
 
+    def reset_for_new_song(self) -> None:
+        """Work around QSynth 1.0.3 initializing channel 10 as melodic.
+
+        QSynth 1.0.3 can expose the General MIDI drum channel as a melodic
+        glockenspiel until the user manually assigns bank 128 to channel 10.
+        A GM System On message restores the FluidSynth channel types and drum
+        bank.  Only send it when a QSynth/FluidSynth destination is connected,
+        so ordinary hardware destinations are not reset unexpectedly.
+        """
+        try:
+            connections = self.connected_connections()
+        except MidiOutputError:
+            return
+        for connection in connections:
+            text = (
+                f"{getattr(connection, 'name', '')} "
+                f"{getattr(connection, 'client_name', '')} "
+                f"{getattr(connection, 'port_name', '')}"
+            ).casefold()
+            if "fluid" in text or "qsynth" in text:
+                self.send_event(
+                    MidiEvent(
+                        tick=0,
+                        kind="sysex",
+                        data=bytes.fromhex("f07e7f0901f7"),  # GM System On
+                    )
+                )
+                return
+
     def all_notes_off(self) -> None:
         for channel in range(MIDI_STD_CHANNELS):
             self._send_controller(channel, 123, 0)

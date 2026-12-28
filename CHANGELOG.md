@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### QSynth 1.0.3 drum-channel workaround (2026-12-28)
+
+- QSynth 1.0.3 can initialize MIDI channel 10 as a melodic glockenspiel instead
+  of the General MIDI percussion bank (QSynth issue #90).  When an ALSA output
+  is connected to QSynth/FluidSynth, dmidiplayer and Drum Grid now send a
+  GM System On reset before playback, restoring channel 10 to the drum bank.
+  Updating QSynth to 1.0.5 is recommended as the upstream fix.
+- Hardware ALSA destinations are not reset by this workaround.
+- Added coverage for the QSynth-only reset hook.
+
 ### dmidiplayer QSynth shortcut (2026-12-28)
 
 - Added `Tools -> Use QSynth (ALSA)`, which switches from the internal
@@ -359,7 +369,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **432 passed** with a Sonivox library available (system or local build); **429 passed, 3 skipped** without one.
+- Full suite: **433 passed** with a Sonivox library available (system or local build); **430 passed, 3 skipped** without one.
 
 #### Verification limits
 
