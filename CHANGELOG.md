@@ -6,6 +6,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### General XG/GS percussion handling and short-note visibility (2026-12-28)
+
+- The Piano Player now keeps very short notes visible for 150 ms without
+  delaying MIDI output.  Drum hits that are only one tick long (such as those
+  in `Amor_amor_amor-Annette_Moreno.mid`) can finally be seen on the
+  percussion keyboard.
+- `Sequence` now reads Yamaha XG Part Mode and Roland GS rhythm-part SysEx
+  declarations.  Every declared rhythm channel is labelled and displayed as a
+  drum channel instead of being misidentified by its melodic program number.
+  The configured `Percussion channel` preference remains the General MIDI
+  default.
+- For the FluidSynth 2.4.4 XG bank-selection regression (issue #1508), the
+  player translates XG rhythm parts to GS rhythm parts when the ALSA or
+  internal FluidSynth destination reports that exact version.  This keeps XG
+  drum channels audible with QSynth 1.0.3 on Debian 13 while leaving fixed
+  FluidSynth versions, hardware destinations and normal MIDI files unchanged.
+- Pitch transposition now also leaves every MIDI-declared percussion channel
+  untransposed.
+- Added regression tests for the short-note visual hold and XG percussion
+  detection/translation.
+
 ### QSynth 1.0.3 drum-channel workaround (2026-12-28)
 
 - QSynth 1.0.3 can initialize MIDI channel 10 as a melodic glockenspiel instead

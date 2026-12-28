@@ -63,6 +63,11 @@ class OutputStub:
         self.all_notes_off_count += 1
 
 
+class LegacyXgOutputStub(OutputStub):
+    def legacy_xg_bank_workaround_required(self) -> bool:
+        return True
+
+
 class SequencePlayerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -207,6 +212,35 @@ class SequencePlayerTest(unittest.TestCase):
 
         player._track_active_note_event(MidiEvent(tick=10, kind="note_off", channel=2, data=bytes([64, 0])))
         self.assertEqual(player._active_notes, {})
+
+    def test_legacy_xg_file_uses_gs_rhythm_translation(self) -> None:
+        song = Path(__file__).resolve().parents[1] / "MIDI-Karaoke" / "En_Tu_Luz-Grupo_Luz_y_Salvacion.mid"
+        if not song.exists():
+            self.skipTest("En_Tu_Luz-Grupo_Luz_y_Salvacion.mid not available")
+        output = LegacyXgOutputStub()
+        player = SequencePlayer(output)
+        player.set_percussion_channel(10)
+        player.load_file(str(song))
+        player._prepare_playback()
+
+        sysex = [event.data for event in output.events if event.kind == "sysex"]
+        self.assertIn(bytes.fromhex("f04110421240007f0041f7"), sysex)
+        self.assertTrue(
+            any(data.hex().startswith("f041104212401915") for data in sysex),
+            "channel 9 must be declared as a GS rhythm part",
+        )
+        self.assertTrue(
+            any(data.hex().startswith("f041104212401015") for data in sysex),
+            "channel 10 must be declared as a GS rhythm part",
+        )
+
+        mode_resets = [
+            event
+            for event in player._events
+            if event.kind == "sysex" and player._is_mode_reset_sysex(event)
+        ]
+        self.assertTrue(mode_resets)
+        self.assertTrue(all(player._playable_event(event) is None for event in mode_resets))
 
     def test_pitch_shift_transposes_note_events(self) -> None:
         player = SequencePlayer(OutputStub())

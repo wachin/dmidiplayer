@@ -83,15 +83,21 @@ class Sequence(QObject):
         self.midi: MidiFile | None = None
         self._text_encoding: str | None = None
         self._detected_encoding: str | None = None
+        self._declared_percussion_channels: set[int] | None = None
+        self._is_xg_file: bool | None = None
 
     def load_file(self, file_name: str | Path) -> None:
         self.midi = read_smf(file_name)
         self._detected_encoding = self.midi.detected_encoding
+        self._declared_percussion_channels = None
+        self._is_xg_file = None
         self.loaded.emit()
 
     def clear(self) -> None:
         self.midi = None
         self._detected_encoding = None
+        self._declared_percussion_channels = None
+        self._is_xg_file = None
         self.loaded.emit()
 
     def set_text_encoding(self, encoding: str | None) -> None:
@@ -172,6 +178,111 @@ class Sequence(QObject):
             return []
         return sorted({event.channel for event in self.midi.events if event.channel is not None})
 
+    def declared_percussion_channels(self) -> set[int]:
+        """Return channels that the MIDI itself declares as rhythm parts.
+
+        General MIDI has one fixed drum channel, but GS and XG files can mark
+        any channel as a rhythm part with SysEx.  The C++ player only assumes
+        channel 10; recognising those declarations is what lets the Python
+        port label and display all percussion channels of an arbitrary file.
+        The user's configured percussion channel remains an additional default
+        applied by :meth:`percussion_channels`.
+        """
+        if self.midi is None:
+            return set()
+        if self._declared_percussion_channels is not None:
+            return set(self._declared_percussion_channels)
+
+        declared: set[int] = set()
+        self._is_xg_file = False
+        mode: str | None = None
+        for event in self.midi.events:
+            if event.kind != "sysex" or len(event.data) < 4:
+                continue
+            payload = event.data
+            if payload[:1] == b"\xf0":
+                payload = payload[1:]
+            if payload[-1:] == b"\xf7":
+                payload = payload[:-1]
+            if len(payload) < 4:
+                continue
+
+            # Universal GM / GM2 System On.
+            if payload[0] == 0x7E and len(payload) >= 4 and payload[2] == 0x09:
+                mode = "gm"
+                declared.clear()
+                continue
+
+            # Yamaha XG.  System On resets the synth; part mode 7 declares a
+            # rhythm part (values 1..3; 0 restores a melodic part).
+            if payload[0] == 0x43 and len(payload) >= 7 and payload[2] == 0x4C:
+                if payload[3:7] == b"\x00\x00\x7e\x00":
+                    mode = "xg"
+                    self._is_xg_file = True
+                    declared.clear()
+                elif mode == "xg" and payload[3] == 0x08 and payload[5] == 0x07:
+                    part = payload[4]
+                    if 0 <= part < 16:
+                        if payload[6] in (1, 2, 3):
+                            declared.add(part)
+                        elif payload[6] == 0:
+                            declared.discard(part)
+                continue
+
+            # Roland GS.  Mode Set selects GS/GM; the "Use for Rhythm Part"
+            # message at 40 1p 15 declares a rhythm part.
+            if payload[0] == 0x41 and len(payload) >= 9 and payload[2] == 0x42:
+                if payload[3] != 0x12:
+                    continue
+                address = (payload[4] << 16) | (payload[5] << 8) | payload[6]
+                if address == 0x40007F:
+                    mode = "gs" if payload[7] == 0 else "gm"
+                    declared.clear()
+                elif mode == "gs" and (address & 0xFFF0FF) == 0x401015:
+                    part = (address >> 8) & 0x0F
+                    channel = part if part >= 0x0A else (9 if part == 0 else part - 1)
+                    if 0 <= channel < 16:
+                        if payload[7] != 0:
+                            declared.add(channel)
+                        else:
+                            declared.discard(channel)
+                continue
+
+        # XG also treats Bank Select MSB 120/126/127 as a rhythm-bank
+        # declaration when processing XG bank-select semantics.
+        if mode == "xg":
+            note_channels = {
+                event.channel for event in self.midi.events if event.channel is not None
+            }
+            for event in self.midi.events:
+                if (
+                    event.channel is not None
+                    and event.channel in note_channels
+                    and event.kind == "control_change"
+                    and len(event.data) >= 2
+                    and event.data[0] == 0
+                    and event.data[1] in (120, 126, 127)
+                ):
+                    declared.add(event.channel)
+
+        self._declared_percussion_channels = set(declared)
+        return set(declared)
+
+    def is_xg_file(self) -> bool:
+        """Return whether the file contains an XG System On message."""
+        if self.midi is None:
+            return False
+        if self._is_xg_file is None:
+            self.declared_percussion_channels()
+        return bool(self._is_xg_file)
+
+    def percussion_channels(self, percussion_channel: int = 9) -> set[int]:
+        """Return the configured channel plus any MIDI-declared drum parts."""
+        channels = self.declared_percussion_channels()
+        if 0 <= percussion_channel < 16:
+            channels.add(percussion_channel)
+        return channels
+
     def initial_programs(self) -> dict[int, int]:
         programs: dict[int, int] = {}
         if self.midi is None:
@@ -249,7 +360,7 @@ class Sequence(QObject):
         """
         if self.midi is None:
             return (0, 0, "", False)
-        if channel == percussion_channel:
+        if channel in self.percussion_channels(percussion_channel):
             return (0, 0, "Drums", True)
         program = 0
         bank_msb = 0
@@ -310,11 +421,12 @@ class Sequence(QObject):
                 ):
                     note_counts[channel] += 1
         labels = self.default_channel_labels(percussion_channel)
+        percussion_channels = self.percussion_channels(percussion_channel)
         infos: list[dict[str, object]] = []
         for channel in used:
             names = part_names.get(channel, [])
             part_name = names[0] if names else ""
-            is_percussion = channel == percussion_channel
+            is_percussion = channel in percussion_channels
             program = first_programs.get(channel, 0)
             bank = first_banks.get(channel, 0)
             instrument = "Drums" if is_percussion else gm_program_name(program)
@@ -426,6 +538,7 @@ class Sequence(QObject):
             for channel in sorted(set(info["channels"])):
                 labels.setdefault(int(channel), title)
         programs = self.initial_programs()
+        percussion_channels = self.percussion_channels(percussion_channel)
         first_notes: dict[int, int] = {}
         for event in self.midi.events:
             if event.channel is None or channel_has_label(labels, event.channel):
@@ -436,7 +549,7 @@ class Sequence(QObject):
         for channel in self.used_channels():
             if channel_has_label(labels, channel):
                 continue
-            if channel == percussion_channel and channel in first_notes:
+            if channel in percussion_channels and channel in first_notes:
                 labels[channel] = percussion_name(first_notes[channel])
                 continue
             if channel in programs:

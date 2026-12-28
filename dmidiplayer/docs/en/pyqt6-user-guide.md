@@ -219,6 +219,12 @@ Channels are split across tabs with up to 8 channels per tab:
 
 Each visible row shows a channel label and a keyboard. During playback, note
 activity is reflected in the keyboards for their respective MIDI channels.
+Very short notes, such as one-tick drum hits, stay highlighted briefly so they
+are still visible on screen.
+
+GS and XG files can declare more than one rhythm channel. dmidiplayer reads
+those declarations in the MIDI and labels every declared percussion channel as
+drums; ordinary General MIDI files continue to use channel 10 by default.
 
 Each row also has a `Show` checkbox so you can collapse that channel's keyboard
 without removing the channel heading. The window includes `Show All` and `Hide

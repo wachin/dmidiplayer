@@ -62,6 +62,7 @@ class SequencePlayer(QObject):
         self._volume_percent = 100
         self._percussion_channel = 9
         self._send_reset_before_playback = False
+        self._legacy_xg_translation = False
         self._muted_channels: set[int] = set()
         self._solo_channels: set[int] = set()
         self._solo_volume_reduction = 50
@@ -687,12 +688,32 @@ class SequencePlayer(QObject):
         reset_output = getattr(self.output, "reset_for_new_song", None)
         if callable(reset_output):
             reset_output()
+        probe = getattr(self.output, "legacy_xg_bank_workaround_required", None)
+        self._legacy_xg_translation = bool(
+            callable(probe)
+            and self.sequence.is_xg_file()
+            and bool(self.sequence.declared_percussion_channels())
+            and probe()
+        )
         if self._send_reset_before_playback:
             self._send_setup_event(
                 MidiEvent(
                     tick=0,
                     kind="sysex",
                     data=bytes.fromhex("7e 7f 09 01 f7"),  # GM Reset
+                )
+            )
+        if self._legacy_xg_translation:
+            # FluidSynth 2.4.4 (used by QSynth 1.0.3) has a regression in XG
+            # drum-bank selection (#1508), fixed by 2.4.5.  Translate XG
+            # rhythm parts to their GS equivalent so those files still sound
+            # on unpatched libraries.  Modern FluidSynth and hardware keep
+            # their native XG handling.
+            self._send_setup_event(
+                MidiEvent(
+                    tick=0,
+                    kind="sysex",
+                    data=bytes.fromhex("f04110421240007f0041f7"),  # GS Reset
                 )
             )
         for channel in range(16):
@@ -741,6 +762,57 @@ class SequencePlayer(QObject):
             self._send_setup_event(
                 MidiEvent(tick=0, kind="pitch_bend", channel=channel, data=bytes([0, 64]))
             )
+        if self._legacy_xg_translation:
+            for channel in sorted(self.sequence.percussion_channels(self._percussion_channel)):
+                self._send_setup_event(
+                    MidiEvent(
+                        tick=0,
+                        kind="sysex",
+                        data=self._gs_rhythm_part_sysex(channel),
+                    )
+                )
+                self._send_setup_event(
+                    MidiEvent(
+                        tick=0,
+                        kind="control_change",
+                        channel=channel,
+                        data=bytes([0, 127]),
+                    )
+                )
+                self._send_setup_event(
+                    MidiEvent(
+                        tick=0,
+                        kind="program_change",
+                        channel=channel,
+                        data=bytes([0]),
+                    )
+                )
+
+    @staticmethod
+    def _gs_rhythm_part_sysex(channel: int) -> bytes:
+        """Build Roland GS "Use for Rhythm Part" for one MIDI channel."""
+        part = 0 if channel == 9 else (channel + 1 if channel < 9 else channel)
+        payload = [0x41, 0x10, 0x42, 0x12, 0x40, 0x10 | part, 0x15, 0x01]
+        checksum = (0x80 - (sum(payload[4:]) & 0x7F)) & 0x7F
+        return bytes([0xF0, *payload, checksum, 0xF7])
+
+    @staticmethod
+    def _is_mode_reset_sysex(event: MidiEvent) -> bool:
+        if event.kind != "sysex" or len(event.data) < 4:
+            return False
+        payload = event.data
+        if payload[:1] == b"\xf0":
+            payload = payload[1:]
+        if payload[-1:] == b"\xf7":
+            payload = payload[:-1]
+        if len(payload) >= 4 and payload[0] == 0x7E and payload[2] == 0x09:
+            return True  # GM / GM2 System On
+        return (
+            len(payload) >= 7
+            and payload[0] == 0x43
+            and payload[2] == 0x4C
+            and payload[3:7] == b"\x00\x00\x7e\x00"
+        )
 
     def _track_source_event(self, event: MidiEvent) -> None:
         if event.channel is None or not event.data:
@@ -894,6 +966,8 @@ class SequencePlayer(QObject):
     # Event transformation
     # ------------------------------------------------------------------
     def _playable_event(self, event: MidiEvent) -> MidiEvent | None:
+        if self._legacy_xg_translation and self._is_mode_reset_sysex(event):
+            return None
         event = self._channel_mix_event(event)
         if event is None:
             return None
@@ -904,7 +978,9 @@ class SequencePlayer(QObject):
         event = self._volume_event(event)
         if self._pitch_shift == 0:
             return event
-        if event.channel is None or event.channel == self._percussion_channel:
+        if event.channel is None or event.channel in self.sequence.percussion_channels(
+            self._percussion_channel
+        ):
             return event
         if event.kind not in ("note_on", "note_off", "key_pressure") or not event.data:
             return event

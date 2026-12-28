@@ -37,7 +37,11 @@ datos MIDI internos se numeran del 0 al 15). Cada canal tiene su propio estado:
 
 El canal 10 se usa tradicionalmente para percusión en General MIDI, pero los
 demás canales no tienen un instrumento fijo. La melodía puede estar en el canal
-1, 2, 4, 5 o cualquier otro.
+1, 2, 4, 5 o cualquier otro. Los archivos MIDI GS y XG también pueden declarar
+canales de percusión adicionales mediante SysEx; dmidiplayer lee esas
+declaraciones y muestra todos esos canales como batería. La preferencia
+`Percussion channel` aporta el valor General MIDI por omisión cuando el archivo
+no declara ninguno.
 
 ## La relación en la práctica
 

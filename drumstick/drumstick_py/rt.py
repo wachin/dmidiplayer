@@ -21,6 +21,52 @@ except ImportError:
 
 MIDI_STD_CHANNELS = 16
 
+_FLUIDSYNTH_VERSION: tuple[int, int, int] | None = None
+_FLUIDSYNTH_VERSION_PROBED = False
+
+
+def fluidsynth_library_version() -> tuple[int, int, int] | None:
+    """Return the installed FluidSynth version, if it can be queried.
+
+    QSynth links against the system libfluidsynth.  The 2.4.4 release has a
+    regression (#1508) which breaks XG drum-kit bank selection; 2.4.5 fixed
+    it.  Callers use this version only to enable a compatibility translation,
+    never to change normal MIDI playback.
+    """
+    global _FLUIDSYNTH_VERSION, _FLUIDSYNTH_VERSION_PROBED
+    if _FLUIDSYNTH_VERSION_PROBED:
+        return _FLUIDSYNTH_VERSION
+    _FLUIDSYNTH_VERSION_PROBED = True
+    for library_name in (
+        "libfluidsynth.so.3",
+        "libfluidsynth.so",
+        "libfluidsynth.dylib",
+        "fluidsynth.dll",
+    ):
+        try:
+            library = ctypes.CDLL(library_name)
+        except OSError:
+            continue
+        function = getattr(library, "fluid_version", None)
+        if function is None:
+            continue
+        major = ctypes.c_int()
+        minor = ctypes.c_int()
+        revision = ctypes.c_int()
+        function.argtypes = [
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_int),
+        ]
+        function.restype = None
+        try:
+            function(ctypes.byref(major), ctypes.byref(minor), ctypes.byref(revision))
+        except (OSError, ValueError):
+            continue
+        _FLUIDSYNTH_VERSION = (major.value, minor.value, revision.value)
+        break
+    return _FLUIDSYNTH_VERSION
+
 
 class MidiOutput(Protocol):
     name: str
@@ -375,6 +421,22 @@ class _AlsaLib:
         return message.decode(errors="replace")
 
 
+def _has_fluid_destination(output: object) -> bool:
+    try:
+        connections = output.connected_connections()
+    except (AttributeError, MidiOutputError):
+        return False
+    for connection in connections:
+        text = (
+            f"{getattr(connection, 'name', '')} "
+            f"{getattr(connection, 'client_name', '')} "
+            f"{getattr(connection, 'port_name', '')}"
+        ).casefold()
+        if "fluid" in text or "qsynth" in text:
+            return True
+    return False
+
+
 class AlsaSequencerOutput(MidiOutputCompat, QObject):
     eventSent = pyqtSignal(object)
     driver = "alsa"
@@ -515,6 +577,23 @@ class AlsaSequencerOutput(MidiOutputCompat, QObject):
             raise MidiOutputError(f"No se pudo enviar evento MIDI por ALSA: {self._alsa.error(result)}")
         self.eventSent.emit(event)
 
+    def _fluid_destination_connected(self) -> bool:
+        return _has_fluid_destination(self)
+
+    def legacy_xg_bank_workaround_required(self) -> bool:
+        """Whether this destination needs the FluidSynth 2.4.4 XG workaround.
+
+        FluidSynth 2.4.4 broke XG drum-preset selection.  When QSynth uses
+        that library, an XG System On can leave a percussion channel on a
+        melodic bank instead of the drum bank.  The player translates such
+        files to GS rhythm parts for this destination only.  Real hardware
+        and fixed FluidSynth versions are left untouched.
+        """
+        if not self._fluid_destination_connected():
+            return False
+        version = fluidsynth_library_version()
+        return version is not None and (2, 4, 4) <= version < (2, 4, 5)
+
     def reset_for_new_song(self) -> None:
         """Work around QSynth 1.0.3 initializing channel 10 as melodic.
 
@@ -524,25 +603,14 @@ class AlsaSequencerOutput(MidiOutputCompat, QObject):
         bank.  Only send it when a QSynth/FluidSynth destination is connected,
         so ordinary hardware destinations are not reset unexpectedly.
         """
-        try:
-            connections = self.connected_connections()
-        except MidiOutputError:
-            return
-        for connection in connections:
-            text = (
-                f"{getattr(connection, 'name', '')} "
-                f"{getattr(connection, 'client_name', '')} "
-                f"{getattr(connection, 'port_name', '')}"
-            ).casefold()
-            if "fluid" in text or "qsynth" in text:
-                self.send_event(
-                    MidiEvent(
-                        tick=0,
-                        kind="sysex",
-                        data=bytes.fromhex("f07e7f0901f7"),  # GM System On
-                    )
+        if _has_fluid_destination(self):
+            self.send_event(
+                MidiEvent(
+                    tick=0,
+                    kind="sysex",
+                    data=bytes.fromhex("f07e7f0901f7"),  # GM System On
                 )
-                return
+            )
 
     def all_notes_off(self) -> None:
         for channel in range(MIDI_STD_CHANNELS):

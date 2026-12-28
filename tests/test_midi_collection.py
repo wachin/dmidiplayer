@@ -136,6 +136,20 @@ class MidiCollectionTest(unittest.TestCase):
         # used by program/controller events.
         self.assertEqual(len(infos), 16)
 
+    def test_xg_rhythm_parts_are_detected_from_sysex(self) -> None:
+        path = COLLECTION / "En_Tu_Luz-Grupo_Luz_y_Salvacion.mid"
+        if not path.exists():
+            self.skipTest("En_Tu_Luz-Grupo_Luz_y_Salvacion.mid not available")
+        sequence = Sequence()
+        sequence.load_file(path)
+        self.assertTrue(sequence.is_xg_file())
+        self.assertEqual(sequence.declared_percussion_channels(), {8, 9})
+        by_channel = {int(info["channel"]): info for info in sequence.channel_infos(9)}
+        self.assertTrue(by_channel[8]["percussion"])
+        self.assertTrue(by_channel[9]["percussion"])
+        self.assertIn("Drums", str(by_channel[8]["label"]))
+        self.assertIn("Drums", str(by_channel[9]["label"]))
+
     def test_sysex_events_are_preserved(self) -> None:
         for name in (
             "En_Tu_Luz-Grupo_Luz_y_Salvacion.mid",

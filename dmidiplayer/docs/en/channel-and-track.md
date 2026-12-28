@@ -37,7 +37,10 @@ data uses 0 to 15). Each channel carries its own state:
 
 Channel 10 is traditionally used for percussion in General MIDI, but the other
 channels have no fixed instrument. The melody can be on channel 1, 2, 4, 5, or
-any other channel.
+any other channel. GS and XG MIDI files can also declare additional rhythm
+parts with SysEx messages; dmidiplayer reads those declarations and labels all
+of those channels as drums. The `Percussion channel` preference supplies the
+General MIDI default when the file declares none.
 
 ## The relationship in practice
 

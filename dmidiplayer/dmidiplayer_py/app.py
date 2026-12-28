@@ -986,6 +986,10 @@ class PianolaDialog(QDialog):
     manualNoteOn = pyqtSignal(int, int, int)
     manualNoteOff = pyqtSignal(int, int)
     CHANNELS_PER_TAB = 8
+    # MIDI notes can be shorter than a screen refresh (many drum hits are one
+    # tick long).  Hold their visual highlight briefly so the Piano Player
+    # still shows which key was struck; this does not delay MIDI output.
+    MIN_VISUAL_NOTE_MS = 150
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1000,6 +1004,12 @@ class PianolaDialog(QDialog):
         self._channel_part_names: dict[int, str] = {}
         self._channel_instruments: dict[int, str] = {}
         self._song_note_range: tuple[int, int] = (21, 108)
+        self._pending_note_offs: dict[tuple[int, int], int] = {}
+        self._note_hold_until: dict[tuple[int, int], float] = {}
+        self._last_note_on_time: dict[tuple[int, int], float] = {}
+        self._visual_hold_timer = QTimer(self)
+        self._visual_hold_timer.setInterval(20)
+        self._visual_hold_timer.timeout.connect(self._flush_expired_note_offs)
         self._geometry_adopted = False
         self._header_height = 24
         # C++ parity: Pianola::setNoteRange() starts tightened (m_tightenKeys = true).
@@ -1156,6 +1166,7 @@ class PianolaDialog(QDialog):
         used a trailing stretch, which pinned every keyboard to its minimum
         height and forced the dialog to be taller than a 768-pixel screen).
         """
+        self.clear()
         self._channel_keyboards.clear()
         self._channel_visibility.clear()
         self._channel_keyboard_containers.clear()
@@ -1469,15 +1480,74 @@ class PianolaDialog(QDialog):
 
     def note_on(self, channel: int, note: int, velocity: int = 127) -> None:
         keyboard = self._channel_keyboards.get(channel)
-        if keyboard is not None:
+        if keyboard is None:
+            return
+        key = (channel, note)
+        if not self.isVisible():
+            for _ in range(self._pending_note_offs.pop(key, 0)):
+                keyboard.note_off(note)
+            self._note_hold_until.pop(key, None)
+            self._last_note_on_time.pop(key, None)
             keyboard.note_on(note, velocity)
+            return
+        now = time.monotonic()
+        keyboard.note_on(note, velocity)
+        self._last_note_on_time[key] = now
+        # A new attack keeps the key visible for the minimum interval even if
+        # an older delayed note-off for the same key is still pending.
+        if key in self._pending_note_offs:
+            self._note_hold_until[key] = max(
+                self._note_hold_until.get(key, now),
+                now + self.MIN_VISUAL_NOTE_MS / 1000.0,
+            )
 
     def note_off(self, channel: int, note: int) -> None:
         keyboard = self._channel_keyboards.get(channel)
-        if keyboard is not None:
+        if keyboard is None:
+            return
+        key = (channel, note)
+        if not self.isVisible():
+            for _ in range(self._pending_note_offs.pop(key, 0)):
+                keyboard.note_off(note)
+            self._note_hold_until.pop(key, None)
+            self._last_note_on_time.pop(key, None)
             keyboard.note_off(note)
+            return
+        now = time.monotonic()
+        self._pending_note_offs[key] = self._pending_note_offs.get(key, 0) + 1
+        last_on = self._last_note_on_time.get(key, now)
+        hold_until = last_on + self.MIN_VISUAL_NOTE_MS / 1000.0
+        self._note_hold_until[key] = max(
+            self._note_hold_until.get(key, hold_until), hold_until
+        )
+        if not self._visual_hold_timer.isActive():
+            self._visual_hold_timer.start()
+
+    def _flush_expired_note_offs(self) -> None:
+        """Release keys whose visual hold interval has elapsed."""
+        now = time.monotonic()
+        expired = [
+            key
+            for key, hold_until in self._note_hold_until.items()
+            if hold_until <= now and self._pending_note_offs.get(key, 0) > 0
+        ]
+        for channel, note in expired:
+            key = (channel, note)
+            count = self._pending_note_offs.pop(key, 0)
+            self._note_hold_until.pop(key, None)
+            self._last_note_on_time.pop(key, None)
+            keyboard = self._channel_keyboards.get(channel)
+            if keyboard is not None:
+                for _ in range(count):
+                    keyboard.note_off(note)
+        if not self._pending_note_offs:
+            self._visual_hold_timer.stop()
 
     def clear(self) -> None:
+        self._visual_hold_timer.stop()
+        self._pending_note_offs.clear()
+        self._note_hold_until.clear()
+        self._last_note_on_time.clear()
         for keyboard in self._channel_keyboards.values():
             keyboard.clear()
 
@@ -1490,8 +1560,7 @@ class PianolaDialog(QDialog):
         """Show notes that are already sounding when the window is opened."""
         self.clear()
         for channel, notes in active_notes.items():
-            keyboard = self._channel_keyboards.get(channel)
-            if keyboard is None:
+            if channel not in self._channel_keyboards:
                 continue
             for note in sorted(notes):
                 velocity = 100
@@ -1501,7 +1570,7 @@ class PianolaDialog(QDialog):
                 if callable(count_getter):
                     count = max(1, int(count_getter(channel, note)))
                 for _ in range(count):
-                    keyboard.note_on(note, max(1, min(127, velocity)))
+                    self.note_on(channel, note, max(1, min(127, velocity)))
 
     def keyPressEvent(self, event: object) -> None:
         if getattr(event, "key", lambda: None)() == int(Qt.Key.Key_Escape) and self.isFullScreen():

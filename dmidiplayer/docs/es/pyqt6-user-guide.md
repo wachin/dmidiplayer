@@ -223,7 +223,13 @@ Los canales se reparten en pestañas con un máximo de 8 canales por pestaña:
 
 Cada fila visible muestra una etiqueta de canal y un teclado. Durante la
 reproducción, la actividad de notas se refleja en los teclados de sus
-correspondientes canales MIDI.
+correspondientes canales MIDI. Las notas muy cortas, como los golpes de batería
+de un solo tick, permanecen resaltadas brevemente para que se alcancen a ver.
+
+Los archivos GS y XG pueden declarar más de un canal de ritmo. dmidiplayer lee
+esas declaraciones en el MIDI y etiqueta todos los canales de percusión
+declarados como batería; los archivos General MIDI normales siguen usando el
+canal 10 por omisión.
 
 Cada fila también tiene una casilla `Show` para ocultar o mostrar el teclado
 de ese canal sin perder el encabezado. La ventana incluye botones `Show All`

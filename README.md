@@ -230,7 +230,11 @@ the running QSynth input automatically; the choice and destination are saved.
 QSynth 1.0.3 has a known issue where MIDI channel 10 starts as a melodic
 glockenspiel instead of the percussion bank.  When dmidiplayer or Drum Grid is
 connected to QSynth/FluidSynth, they now send a GM System On reset before
-playback to restore the drum bank; updating QSynth to 1.0.5 is recommended.
+playback to restore the drum bank.  XG files also need FluidSynth 2.4.5 or
+newer because 2.4.4 broke XG drum-bank selection (FluidSynth issue #1508);
+dmidiplayer automatically translates XG rhythm parts to GS rhythm parts for
+that affected library, while fixed libraries keep native XG support.  Updating
+QSynth to 1.0.5 and FluidSynth to 2.4.5 or newer is recommended.
 
 The Preferences option "Send MIDI reset SysEx before playback" currently
 sends a single GM Reset.  Selecting GM, GS or XG individually, as the

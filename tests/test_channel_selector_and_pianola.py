@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from drumstick_py import MidiEvent
@@ -255,6 +256,19 @@ class PianolaChannelTest(ChannelAnalyzerMixin, unittest.TestCase):
         keyboard.note_off(60)
         self.assertIn(60, keyboard._active)
         keyboard.note_off(60)
+        self.assertNotIn(60, keyboard._active)
+
+    def test_short_notes_remain_highlighted_for_a_moment(self) -> None:
+        dialog = self.make_dialog(1)
+        dialog.show()
+        self.app.processEvents()
+        keyboard = dialog.findChild(PianoKeyboard, "pianola_channel_keyboard_1")
+
+        dialog.note_on(0, 60, 100)
+        dialog.note_off(0, 60)
+        self.assertIn(60, keyboard._active)
+
+        QTest.qWait(dialog.MIN_VISUAL_NOTE_MS + 80)
         self.assertNotIn(60, keyboard._active)
 
     def test_program_change_updates_channel_heading_or_tooltip(self) -> None:

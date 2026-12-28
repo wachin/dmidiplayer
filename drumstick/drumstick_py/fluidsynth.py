@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
-from .rt import MidiConnection, MidiOutputCompat, MidiOutputError
+from .rt import MidiConnection, MidiOutputCompat, MidiOutputError, fluidsynth_library_version
 
 FLUID_OK = 0
 CHANNEL_TYPE_MELODIC = 0
@@ -294,6 +294,11 @@ class FluidSynthOutput(MidiOutputCompat, QObject):
     # ------------------------------------------------------------------
     # Channel state
     # ------------------------------------------------------------------
+    def legacy_xg_bank_workaround_required(self) -> bool:
+        """Return True for the FluidSynth 2.4.4 XG bank-selection regression."""
+        version = fluidsynth_library_version()
+        return version is not None and (2, 4, 4) <= version < (2, 4, 5)
+
     def reset_for_new_song(self) -> None:
         """Reset FluidSynth state before the first event of a new song.
 
