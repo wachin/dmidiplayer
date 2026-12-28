@@ -15,6 +15,7 @@ from PyQt6.QtCore import QEvent, QLocale, QObject, QSignalBlocker, Qt, QTimer, p
 from PyQt6.QtGui import QAction, QActionGroup, QColor, QCloseEvent, QDragEnterEvent, QDropEvent, QFont, QFontMetrics, QIcon, QKeySequence, QPalette, QTextCharFormat, QTextCursor
 from PyQt6.QtPrintSupport import QPrintDialog, QPrinter
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -595,6 +596,29 @@ class ToolbarCustomizationDialog(QDialog):
         return result
 
 
+class ReorderableListWidget(QListWidget):
+    """Playlist list that can be reordered by dragging a row.
+
+    ``QListView`` implements internal moves with ``moveRow()``, which emits
+    ``rowsMoved`` while preserving the selection.  Re-emitting that model
+    signal as :attr:`orderChanged` keeps both playlist views easy to sync.
+    """
+
+    orderChanged = pyqtSignal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.model().rowsMoved.connect(self._rows_moved)
+
+    def _rows_moved(self, *_args: object) -> None:
+        self.orderChanged.emit()
+
+
 class PlaylistDialog(QDialog):
     def __init__(self, window: "MainWindow") -> None:
         super().__init__(window)
@@ -603,10 +627,12 @@ class PlaylistDialog(QDialog):
         row = QHBoxLayout()
         layout.addLayout(row, 1)
 
-        self.list_widget = QListWidget(self)
+        self.list_widget = ReorderableListWidget(self)
         self.list_widget.setObjectName("playlist_dialog_list")
         self.list_widget.currentRowChanged.connect(self._row_changed)
         self.list_widget.itemDoubleClicked.connect(self._load_selected_item)
+        self.list_widget.orderChanged.connect(self._order_changed)
+        self.list_widget.setToolTip(self.tr("Drag files to reorder the playlist"))
         row.addWidget(self.list_widget, 1)
 
         button_column = QVBoxLayout()
@@ -679,6 +705,17 @@ class PlaylistDialog(QDialog):
         if row != self.window.playlist.currentRow():
             self.window.playlist.setCurrentRow(row)
         self._update_button_state()
+
+    def _order_changed(self) -> None:
+        selected = self.window._playlist_item_path(self.list_widget.currentItem())
+        paths = [
+            Path(self.window._playlist_item_path(self.list_widget.item(row)))
+            for row in range(self.list_widget.count())
+            if self.window._playlist_item_path(self.list_widget.item(row))
+        ]
+        self.window._apply_playlist_order(paths, selected, refresh_dialog=False)
+        self._update_button_state()
+        self.setWindowTitle(self.window._playlist_dialog_title())
 
     def _load_current_row(self) -> None:
         row = self.list_widget.currentRow()
@@ -2077,9 +2114,11 @@ class MainWindow(QMainWindow):
         self.pianola_dialog: PianolaDialog | None = None
         self.playlist_dialog: PlaylistDialog | None = None
 
-        self.playlist = QListWidget()
+        self.playlist = ReorderableListWidget()
         self.playlist.itemDoubleClicked.connect(lambda item: self.load_file(self._playlist_item_path(item)))
         self.playlist.currentRowChanged.connect(self._playlist_selection_changed)
+        self.playlist.orderChanged.connect(self._playlist_order_changed)
+        self.playlist.setToolTip(self.tr("Drag files to reorder the playlist"))
         self.title_label = QLabel(self.tr("No file loaded"))
         self.title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.playback_indicator_dots: dict[str, QFrame] = {}
@@ -2762,6 +2801,40 @@ class MainWindow(QMainWindow):
     def _refresh_playlist_dialog(self) -> None:
         if self.playlist_dialog is not None:
             self.playlist_dialog.refresh_from_window()
+
+    def _playlist_order_changed(self) -> None:
+        """The main playlist was reordered by drag and drop."""
+        self._mark_playlist_modified()
+        self._sync_playlist_ui()
+        self.statusBar().showMessage(self.tr("Playlist reordered"), 5000)
+
+    def _apply_playlist_order(
+        self,
+        paths: list[Path],
+        selected_path: str | None = None,
+        *,
+        refresh_dialog: bool = True,
+    ) -> None:
+        """Apply a new playlist order while retaining the selected song."""
+        ordered_paths = [Path(path) for path in paths]
+        if ordered_paths == [Path(path) for path in self._playlist_paths()]:
+            if refresh_dialog:
+                self._refresh_playlist_dialog()
+            return
+        if selected_path is None:
+            selected_path = self._playlist_item_path(self.playlist.currentItem())
+        with QSignalBlocker(self.playlist):
+            self.playlist.clear()
+            for path in ordered_paths:
+                self.playlist.addItem(self._create_playlist_item(path))
+            if selected_path:
+                self._select_playlist_file(selected_path)
+        self._mark_playlist_modified()
+        self._update_action_state()
+        self._update_window_title()
+        if refresh_dialog:
+            self._refresh_playlist_dialog()
+        self.statusBar().showMessage(self.tr("Playlist reordered"), 5000)
 
     def _sync_playlist_ui(self) -> None:
         self._update_action_state()

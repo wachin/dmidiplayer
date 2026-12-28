@@ -23,7 +23,8 @@ from PyQt6.QtWidgets import QPushButton
 from PyQt6.QtWidgets import QSlider
 from PyQt6.QtWidgets import QToolButton
 from PyQt6.QtWidgets import QWidget
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QModelIndex, Qt
+from PyQt6.QtWidgets import QAbstractItemView
 
 from drumstick_py import MidiConnection, MidiEvent, PianoKeyboard, uchardet_available
 from dmidiplayer_py.app import (
@@ -2980,6 +2981,80 @@ class AppPlaylistTest(unittest.TestCase):
                 self.assertEqual(window.playlist.item(1).data(Qt.ItemDataRole.UserRole), str(first))
                 self.assertEqual(window.playlist.currentRow(), 0)
                 self.assertEqual(window.windowTitle(), "second.mid [1/3] - *setlist.lst - dmidiplayer PyQt6")
+
+    def test_playlist_rows_can_be_reordered_by_drag_and_drop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            first = Path(tmpdir, "first.mid")
+            second = Path(tmpdir, "second.mid")
+            third = Path(tmpdir, "third.mid")
+            write_simple_midi(first)
+            write_simple_midi(second)
+            write_simple_midi(third)
+
+            with (
+                patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+                patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+            ):
+                window = MainWindow([str(first), str(second), str(third)])
+                self.assertEqual(
+                    window.playlist.dragDropMode(),
+                    QAbstractItemView.DragDropMode.InternalMove,
+                )
+                self.assertEqual(
+                    window.playlist.defaultDropAction(),
+                    Qt.DropAction.MoveAction,
+                )
+
+                window.playlist.setCurrentRow(0)
+                window.playlist.model().moveRow(QModelIndex(), 0, QModelIndex(), 3)
+                self.app.processEvents()
+
+                self.assertEqual(
+                    [window.playlist.item(row).data(Qt.ItemDataRole.UserRole) for row in range(3)],
+                    [str(second), str(third), str(first)],
+                )
+                self.assertEqual(window.playlist.currentRow(), 2)
+                self.assertEqual(window._current_file, str(first))
+                self.assertEqual(window.statusBar().currentMessage(), "Playlist reordered")
+
+    def test_playlist_dialog_drag_reorder_syncs_main_list_and_marks_dirty(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            first = Path(tmpdir, "first.mid")
+            second = Path(tmpdir, "second.mid")
+            third = Path(tmpdir, "third.mid")
+            write_simple_midi(first)
+            write_simple_midi(second)
+            write_simple_midi(third)
+            playlist_path = Path(tmpdir, "setlist.lst")
+            playlist_path.write_text(f"{first}\n{second}\n{third}\n", encoding="utf-8")
+
+            with (
+                patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+                patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+            ):
+                window = MainWindow([])
+                window.load_playlist_file(playlist_path)
+                window.playlist_dialog_action.trigger()
+                assert window.playlist_dialog is not None
+                dialog = window.playlist_dialog
+
+                dialog.list_widget.setCurrentRow(0)
+                dialog.list_widget.model().moveRow(QModelIndex(), 0, QModelIndex(), 3)
+                self.app.processEvents()
+
+                expected = [str(second), str(third), str(first)]
+                self.assertEqual(
+                    [window.playlist.item(row).data(Qt.ItemDataRole.UserRole) for row in range(3)],
+                    expected,
+                )
+                self.assertEqual(
+                    [dialog.list_widget.item(row).data(Qt.ItemDataRole.UserRole) for row in range(3)],
+                    expected,
+                )
+                self.assertEqual(window.playlist.currentRow(), 2)
+                self.assertEqual(window._current_file, str(first))
+                self.assertEqual(dialog.windowTitle(), "Manage Playlists: setlist.lst (*)")
+                self.assertEqual(window.statusBar().currentMessage(), "Playlist reordered")
 
     def test_sort_playlist_action_orders_rows_alphabetically_and_keeps_selection(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

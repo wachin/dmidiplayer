@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Drag-and-drop playlist reordering (2026-12-28)
+
+- The main playlist and the `Play List...` manager now support dragging rows
+  to a new position. Both views stay synchronized, the selected row follows
+  the dragged file, and the currently loaded song is not interrupted.
+- Keyboard and button reordering (`Alt+Up`/`Alt+Down`, `Move Up`, `Move
+  Down`) remains available. The playlist's unsaved-file marker and save order
+  follow the new order.
+- Added tests for reordering the main list and the playlist dialog.
+
 ### General XG/GS percussion handling and short-note visibility (2026-12-28)
 
 - The Piano Player now keeps very short notes visible for 150 ms without

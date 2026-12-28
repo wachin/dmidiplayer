@@ -108,6 +108,9 @@ La `List` de la izquierda es la lista de reproducción actual.
 
 - Un clic selecciona una fila.
 - Doble clic carga esa canción.
+- Arrastra una fila a otra posición para reordenar la lista. La fila
+  seleccionada sigue al archivo arrastrado y la canción cargada no se
+  interrumpe.
 - Abrir varios archivos MIDI crea una lista temporal automáticamente.
 - Abrir una lista `.lst` carga esa lista guardada.
 - Por omisión no se duplican filas. Si abres un archivo que ya estaba en la
@@ -115,8 +118,10 @@ La `List` de la izquierda es la lista de reproducción actual.
 
 `File -> Play List...` abre una ventana separada que refleja las mismas
 canciones y la misma selección de la ventana principal. Desde allí puedes
-añadir archivos, mover entradas hacia arriba o abajo, aleatorizar el orden,
-eliminar entradas, vaciar la lista y abrir o guardar archivos `.lst`.
+añadir archivos, arrastrar entradas para reordenarlas, moverlas hacia arriba o
+abajo, aleatorizar el orden, eliminar entradas, vaciar la lista y abrir o
+guardar archivos `.lst`. Los cambios de orden hechos en una lista se reflejan
+en la otra.
 
 Si el título de la ventana muestra un `*` antes del nombre de la lista, eso
 indica que hay cambios sin guardar.

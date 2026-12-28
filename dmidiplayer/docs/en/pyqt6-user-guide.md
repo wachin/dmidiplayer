@@ -108,6 +108,8 @@ The `List` on the left is the current playlist.
 
 - Single-click a row to select it.
 - Double-click a row to load that song.
+- Drag a row to another position to reorder the playlist. The selected row
+  follows the dragged file, and the loaded song is not interrupted.
 - Opening multiple MIDI files creates a temporary playlist automatically.
 - Opening a `.lst` playlist loads that saved playlist.
 - Duplicate rows are avoided by default. If you open a file that is already in
@@ -115,8 +117,9 @@ The `List` on the left is the current playlist.
 
 `File -> Play List...` opens a separate playlist manager window that mirrors the
 same songs and current selection as the main window. From there you can add
-files, move entries up or down, randomize the order, remove entries, clear the
-list, and open or save `.lst` playlist files.
+files, drag entries to reorder them, move entries up or down, randomize the
+order, remove entries, clear the list, and open or save `.lst` playlist files.
+Order changes made in either list are reflected in the other one.
 
 If the window title shows a `*` before the playlist file name, the playlist has
 unsaved changes.
