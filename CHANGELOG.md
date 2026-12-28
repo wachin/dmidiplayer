@@ -6,6 +6,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Exact utility UIs and WRK parity (2026-12-28)
+
+#### Added
+
+- The graphical utilities now load Python UI modules generated from the
+  original C++ `.ui` files, preserving their menus, actions, toolbar and
+  dialogs: `guiplayer.ui`, `vpiano.ui`, `connections.ui`, `preferences.ui`,
+  `drumgrid.ui` and the three About dialogs.
+- Ported `VPianoSettings` with the C++ settings groups/keys and defaults, plus
+  the C++ custom note names, label visibility/orientation/octave, inverted
+  colors, keyboard/mouse/touch options and MIDI Thru.
+- Ported `guiplayer` with the original player window, its MIDI Setup dialog,
+  toolbar/status-bar toggles and About dialogs.
+- Ported `drumgrid` with the original pattern grid, shortcuts, MIDI connect
+  dialog, About dialogs and C++ settings groups.
+- WRK parity improvements: VARS global key signature, comments and variable
+  records, track-name metadata, NSTREAM/segment markers, bar-relative meter/key
+  timing and C++-compatible note-off velocities.
+- Added the embedded C++ `fileTest2` WRK fixture as a regression test.
+
 ### Drumstick utilities port (2026-12-28)
 
 #### Added
@@ -280,7 +300,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **418 passed** with a Sonivox library available (system or local build); **415 passed, 3 skipped** without one.
+- Full suite: **422 passed** with a Sonivox library available (system or local build); **419 passed, 3 skipped** without one.
 
 #### Verification limits
 

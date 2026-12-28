@@ -52,6 +52,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-metronome",
         description="Drumstick command line utility: simple MIDI metronome",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.add_argument("-p", "--port", required=True, metavar="client:port", help="Destination MIDI port.")
     parser.add_argument("-b", "--bpm", type=int, default=120, help="Tempo in beats per minute (default 120).")
     args = parser.parse_args(argv)

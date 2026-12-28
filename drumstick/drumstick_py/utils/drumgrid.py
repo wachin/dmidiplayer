@@ -1,4 +1,4 @@
-"""Drumstick Drum Grid: a PyQt6 pattern editor and MIDI player."""
+"""Drumstick Drum Grid using the original C++ UI and settings."""
 
 from __future__ import annotations
 
@@ -7,23 +7,13 @@ import sys
 from typing import Sequence
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSettings, Qt, QTimer
-from PyQt6.QtGui import QAction, QKeySequence, QShortcut
-from PyQt6.QtWidgets import (
-    QApplication,
-    QHBoxLayout,
-    QLabel,
-    QMainWindow,
-    QMessageBox,
-    QPushButton,
-    QSlider,
-    QSpinBox,
-    QTableView,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtWidgets import QApplication, QInputDialog, QMainWindow, QMessageBox
 
 from ..file import MidiEvent
 from ..rt import AlsaSequencerOutput, BackendManager, MidiOutputError
+from .about import AboutDialog
+from .ui import drumgrid_ui, drumgridabout_ui
 
 
 class DrumGridModel(QAbstractTableModel):
@@ -74,24 +64,53 @@ class DrumGridModel(QAbstractTableModel):
         if not index.isValid():
             return
         if value is None:
-            before = self._data[index.row()][index.column()]
-            value = self._last_value if not before else ""
+            value = self._last_value if not self._data[index.row()][index.column()] else ""
         self._last_value = value
         self._data[index.row()][index.column()] = value
         self.dataChanged.emit(index, index)
 
     changeCell = change_cell
 
+    def clear_pattern(self) -> None:
+        self.beginRemoveRows(QModelIndex(), 0, self.rowCount())
+        self._data.clear()
+        self._keys.clear()
+        self._temp_data.clear()
+        self._temp_keys.clear()
+        self.endRemoveRows()
+
+    clearPattern = clear_pattern
+
+    def add_pattern_data(self, key: int, row: list[str]) -> None:
+        self._temp_keys.insert(0, int(key))
+        self._temp_data.insert(0, list(row))
+
+    addPatternData = add_pattern_data
+
+    def end_of_pattern(self) -> None:
+        self.beginInsertRows(QModelIndex(), 0, len(self._temp_data))
+        self._keys = self._temp_keys
+        self._data = self._temp_data
+        self.endInsertRows()
+
+    endOfPattern = end_of_pattern
+
     def pattern_data(self, row: int) -> list[str]:
         return list(self._data[row]) if 0 <= row < len(self._data) else []
 
+    patternData = pattern_data
+
     def pattern_key(self, row: int) -> str:
         return str(self._keys[row]) if 0 <= row < len(self._keys) else "0"
+
+    patternKey = pattern_key
 
     def pattern_hit(self, row: int, column: int) -> str:
         if 0 <= row < len(self._data) and 0 <= column < self._columns:
             return self._data[row][column].strip()
         return ""
+
+    patternHit = pattern_hit
 
     def update_pattern_columns(self, columns: int) -> None:
         columns = max(1, int(columns))
@@ -110,76 +129,45 @@ class DrumGridModel(QAbstractTableModel):
             self._columns = columns
             self.endInsertColumns()
 
+    updatePatternColumns = update_pattern_columns
+
 
 class DrumGridWindow(QMainWindow):
+    TEMPO_DEFAULT = 120
+
     def __init__(self, backend: BackendManager | None = None, port: str | None = None) -> None:
         super().__init__()
-        self.setWindowTitle(self.tr("Drumstick Drum Grid"))
+        self.ui = drumgrid_ui.Ui_DrumGrid()
+        self.ui.setupUi(self)
         self.manager = backend or BackendManager(self)
+        self._custom_backend = backend is not None
         self.output: object | None = None
         if port:
-            try:
-                self.output = AlsaSequencerOutput("DrumGrid", parent=self)
-                self.output.connect_to(port)
-            except MidiOutputError as exc:
-                QMessageBox.warning(self, self.tr("MIDI output"), str(exc))
+            self.subscribe(port)
         self.model = DrumGridModel(self)
         self.model.fill_sample_data()
-        self.table = QTableView(self)
+        self.table = self.ui.tableView
         self.table.setModel(self.model)
-        self.table.horizontalHeader().setDefaultSectionSize(36)
-        self.table.verticalHeader().setDefaultSectionSize(26)
-        self.resize(760, 430)
-        self.columns_spin = QSpinBox(self)
-        self.columns_spin.setRange(2, 64)
-        self.columns_spin.setValue(16)
-        self.start_button = QPushButton(self.tr("start"), self)
-        self.stop_button = QPushButton(self.tr("stop"), self)
-        self.tempo_slider = QSlider(Qt.Orientation.Horizontal, self)
-        self.tempo_slider.setRange(10, 250)
-        self.tempo_slider.setValue(100)
-        self.tempo_label = QLabel(self.tr("100 BPM"), self)
+        self.columns_spin = self.ui.gridColumns
+        self.start_button = self.ui.startButton
+        self.stop_button = self.ui.stopButton
+        self.tempo_slider = self.ui.tempoSlider
         self.beat = 0
         self.timer = QTimer(self)
         self.timer.setInterval(150)
         self.timer.timeout.connect(self._tick)
-        self._setup_ui()
+        self.tempo_slider.setRange(25, 250)
+        self.tempo_slider.setValue(self.TEMPO_DEFAULT)
+        self._connect_actions()
         self._setup_shortcuts()
         self._load_settings()
         self._update_timer()
 
-    def _setup_ui(self) -> None:
-        central = QWidget(self)
-        layout = QVBoxLayout(central)
-        top = QHBoxLayout()
-        top.addWidget(QLabel(self.tr("Columns:"), self))
-        top.addWidget(self.columns_spin)
-        top.addWidget(self.start_button)
-        top.addWidget(self.stop_button)
-        top.addWidget(self.tempo_slider, 1)
-        top.addWidget(self.tempo_label)
-        layout.addLayout(top)
-        layout.addWidget(self.table)
-        self.setCentralWidget(central)
-        self.statusBar().showMessage(self.tr("Ready"))
-        file_menu = self.menuBar().addMenu(self.tr("File"))
-        connect_action = QAction(self.tr("Connect MIDI..."), self)
-        connect_action.triggered.connect(self._connect_midi)
-        file_menu.addAction(connect_action)
-        quit_action = QAction(self.tr("Quit"), self)
-        quit_action.setShortcut(QKeySequence.StandardKey.Quit)
-        quit_action.triggered.connect(self.close)
-        file_menu.addAction(quit_action)
-        help_menu = self.menuBar().addMenu(self.tr("Help"))
-        about_action = QAction(self.tr("About"), self)
-        about_action.triggered.connect(
-            lambda: QMessageBox.about(
-                self,
-                self.tr("Drumstick Drum Grid"),
-                self.tr("A simple drum pattern editor and MIDI player.\n\nDrumstick Python/PyQt6 port."),
-            )
-        )
-        help_menu.addAction(about_action)
+    def _connect_actions(self) -> None:
+        self.ui.actionConnect.triggered.connect(self._connect_midi)
+        self.ui.actionQuit.triggered.connect(self.close)
+        self.ui.actionAbout.triggered.connect(self.about)
+        self.ui.actionAbout_Qt.triggered.connect(QApplication.aboutQt)
         self.start_button.clicked.connect(self.play)
         self.stop_button.clicked.connect(self.stop)
         self.tempo_slider.valueChanged.connect(self._tempo_changed)
@@ -193,15 +181,26 @@ class DrumGridWindow(QMainWindow):
             Qt.Key.Key_4, Qt.Key.Key_5, Qt.Key.Key_6, Qt.Key.Key_7, Qt.Key.Key_8,
             Qt.Key.Key_9, Qt.Key.Key_0, Qt.Key.Key_Delete,
         ]
+        self._shortcuts = []
         for key, value in zip(keys, values):
-            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut = QShortcut(QKeySequence(key), self.table)
             shortcut.activated.connect(lambda v=value: self._shortcut(v))
+            self._shortcuts.append(shortcut)
 
     def _shortcut(self, value: str) -> None:
         self.model.change_cell(self.table.currentIndex(), value)
 
+    def subscribe(self, port_name: str) -> None:
+        try:
+            self.output = AlsaSequencerOutput("DrumGrid", parent=self)
+            self.output.connect_to(port_name)
+        except MidiOutputError as exc:
+            QMessageBox.warning(self, self.tr("MIDI port subscription"), str(exc))
+
+    def about(self) -> None:
+        AboutDialog(drumgridabout_ui.Ui_AboutClass, self).exec()
+
     def _tempo_changed(self, value: int) -> None:
-        self.tempo_label.setText(self.tr("{bpm} BPM").format(bpm=value))
         self._update_timer()
 
     def _update_timer(self) -> None:
@@ -212,21 +211,23 @@ class DrumGridWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def _connect_midi(self) -> None:
-        from PyQt6.QtWidgets import QInputDialog
-
         items = [connection.name for connection in self.manager.connections("alsa")]
-        item, accepted = QInputDialog.getItem(self, self.tr("MIDI port subscription"), self.tr("Output port:"), items, 0, False)
+        item, accepted = QInputDialog.getItem(
+            self, self.tr("MIDI port subscription"), self.tr("Output port:"), items, 0, False
+        )
         if accepted and item:
-            try:
-                self.output = AlsaSequencerOutput("DrumGrid", parent=self)
-                self.output.connect_to(item)
-                self.statusBar().showMessage(self.tr("Connected to {port}").format(port=item), 5000)
-            except MidiOutputError as exc:
-                QMessageBox.warning(self, self.tr("MIDI output"), str(exc))
+            self.subscribe(item)
+            QSettings().setValue("MIDI/Connection", item)
 
     def _ensure_output(self) -> object | None:
         if self.output is not None:
             return self.output
+        if not self._custom_backend:
+            try:
+                self.output = AlsaSequencerOutput("DrumGrid", parent=self)
+                return self.output
+            except MidiOutputError:
+                pass
         for driver in self.manager.output_drivers():
             try:
                 self.output = self.manager.create_output(driver)
@@ -286,28 +287,64 @@ class DrumGridWindow(QMainWindow):
     def stop(self) -> None:
         self.timer.stop()
         if self.output is not None:
-            for channel in range(16):
-                send = getattr(self.output, "send_event", None)
-                if callable(send):
+            send = getattr(self.output, "send_event", None)
+            if callable(send):
+                for channel in range(16):
                     send(MidiEvent(tick=0, kind="control_change", channel=channel, data=bytes([123, 0])))
         self.statusBar().showMessage(self.tr("Stopped"))
 
     def _load_settings(self) -> None:
         settings = QSettings()
-        self.tempo_slider.setValue(int(settings.value("DrumGrid/tempo", 100)))
-        self.columns_spin.setValue(int(settings.value("DrumGrid/columns", 16)))
+        settings.beginGroup("Window")
+        self.restoreGeometry(settings.value("Geometry", self.saveGeometry()))
+        self.restoreState(settings.value("State", self.saveState()))
+        settings.endGroup()
+        settings.beginGroup("MIDI")
+        self.tempo_slider.setValue(int(settings.value("Tempo", self.TEMPO_DEFAULT)))
+        connection = str(settings.value("Connection", ""))
+        settings.endGroup()
+        if connection:
+            self.subscribe(connection)
+        settings.beginGroup("Pattern")
+        keys = sorted(settings.allKeys())
+        if keys:
+            self.model.clear_pattern()
+            for key in keys:
+                row = settings.value(key)
+                if isinstance(row, str):
+                    row = row.split(",")
+                self.model.add_pattern_data(int(key), list(row or []))
+            self.model.end_of_pattern()
+        settings.endGroup()
+
+    def _save_settings(self) -> None:
+        settings = QSettings()
+        settings.beginGroup("Window")
+        settings.setValue("Geometry", self.saveGeometry())
+        settings.setValue("State", self.saveState())
+        settings.endGroup()
+        settings.beginGroup("MIDI")
+        settings.setValue("Tempo", self.tempo_slider.value())
+        current = getattr(self.output, "current_connection", None)
+        connection = current() if callable(current) else None
+        settings.setValue("Connection", getattr(connection, "name", ""))
+        settings.endGroup()
+        settings.beginGroup("Pattern")
+        for row in range(self.model.rowCount()):
+            settings.setValue(self.model.pattern_key(row), self.model.pattern_data(row))
+        settings.endGroup()
+        settings.sync()
 
     def closeEvent(self, event) -> None:
         self.stop()
-        settings = QSettings()
-        settings.setValue("DrumGrid/tempo", self.tempo_slider.value())
-        settings.setValue("DrumGrid/columns", self.columns_spin.value())
+        self._save_settings()
         super().closeEvent(event)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="drumstick-drumgrid", description="Drumstick Drum Grid")
     parser.add_argument("-p", "--port", metavar="client:port", help="MIDI Out Port.")
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     args = parser.parse_args(argv)
     QApplication.setOrganizationName("drumstick.sourceforge.net")
     QApplication.setApplicationName("drumstick-drumgrid")

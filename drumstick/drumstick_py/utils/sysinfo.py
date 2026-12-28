@@ -13,6 +13,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-sysinfo",
         description="Drumstick command line utility to show MIDI subsystem information",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.parse_args(argv)
     manager = BackendManager()
     print("Drumstick Python system information")

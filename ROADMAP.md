@@ -624,8 +624,8 @@ Notes:
 - After `compileall`, generated `__pycache__` directories can be removed if
   desired.
 - With a Sonivox library available (system or local build) the complete suite
-  reports **418 passed**; without one the three Sonivox tests are
-  skipped and the result is **415 passed, 3 skipped**.  An optional ALSA
+  reports **422 passed**; without one the three Sonivox tests are
+  skipped and the result is **419 passed, 3 skipped**.  An optional ALSA
   fixture can add one more skip when `/dev/snd/seq` is unavailable.
 - UI layout tests render offscreen at 1360x768 and 1920x1080 and assert that
   every keyboard of every tab is inside its page, so they catch key clipping
@@ -730,7 +730,7 @@ than assuming the previous roadmap notes were correct.
 ### Verification
 
 - `QT_QPA_PLATFORM=offscreen PYTHONPATH=drumstick:dmidiplayer python3 -m pytest tests -q`
-  -> 418 passed with a Sonivox library; 415 passed, 3 skipped without one.
+  -> 422 passed with a Sonivox library; 419 passed, 3 skipped without one.
 - Offscreen screenshots were used during the audit but are not kept in the
   repository.
 - The six original files in `MIDI-Karaoke/` are loaded and analysed by
@@ -1057,7 +1057,8 @@ Tasks:
   - [x] bar count and bar/tick conversion.
 - [x] Add SMF writer (`write_smf` / `MidiFile.write`) with event round-trips.
 - [x] Port RIFF MIDI from `rmid.cpp`.
-- [ ] Port Cakewalk WRK from `qwrk.cpp`.
+- [x] Port Cakewalk WRK from `qwrk.cpp` with C++ bar-relative meter/key
+  timing, global variables, metadata, comments and note-off velocity parity.
   - [x] Load basic WRK projects with `TIMEBASE_CHUNK`, `TEMPO_CHUNK`, and stream chunks into `MidiFile`.
   - [x] Convert WRK stream note durations into `note_on`/`note_off` events.
   - [x] Parse WRK SysEx banks and resolve stream SysEx references.
@@ -1073,8 +1074,8 @@ Tasks:
       note-array reader with `NSTREAM_CHUNK`/`LYRICS_CHUNK`.
     - [x] Note-array special records: expression (5) and chord (7) become cue meta events,
       hairpin (6) is skipped, and inline SysEx (8) is stored as bank 0.
-  - [ ] Validate time signature/key signature mapping beyond the simple measure→tick approximation.
-- [ ] Integrate encoding detection:
+  - [x] Validate time signature/key signature mapping beyond the simple measure→tick approximation.
+- [ ] Integrate encoding detection (still pending):
   - [ ] use `uchardet` through external command or `ctypes` binding;
   - [ ] map encodings to Python codecs;
   - [ ] preserve karaoke lyrics behavior.

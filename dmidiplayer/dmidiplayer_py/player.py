@@ -257,6 +257,10 @@ class SequencePlayer(QObject):
     # Musical and mixer settings
     # ------------------------------------------------------------------
     @property
+    def position(self) -> int:
+        return self._position
+
+    @property
     def tempo_percent(self) -> int:
         return self._tempo_percent
 

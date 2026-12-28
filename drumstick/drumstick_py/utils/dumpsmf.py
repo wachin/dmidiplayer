@@ -14,6 +14,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-dumpsmf",
         description="Drumstick command line utility for decoding SMF (Standard MIDI) files",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.add_argument("files", nargs="+", metavar="file", help="Input SMF file name.")
     args = parser.parse_args(argv)
     errors = 0

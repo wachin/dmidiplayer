@@ -14,6 +14,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-dumpwrk",
         description="Drumstick command line utility for decoding Cakewalk WRK files",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.add_argument("--verbose", action="store_true", help="Verbose output.")
     parser.add_argument("files", nargs="+", metavar="file", help="Input WRK file name.")
     args = parser.parse_args(argv)

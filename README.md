@@ -47,8 +47,11 @@ The ten utilities from `drumstick/utils` are ported under
 - `drumstick-sysinfo-py`: driver/ALSA system information.
 
 They can also be launched with `python3 -m drumstick_py.utils <utility>`.
-The graphical programs reuse the ported `drumstick_py` library; `guiplayer`
-reuses the existing PyQt6 player window from `dmidiplayer_py`.
+The graphical programs use the original C++ `.ui` files converted with
+`pyuic6` (under `drumstick_py/utils/ui`), including all menus, actions and
+dialogs: `guiplayer` has its own original player window, `vpiano` includes
+Preferences/Connections/About dialogs, and `drumgrid` includes its original
+grid and About dialog.
 
 ## Piano Player
 

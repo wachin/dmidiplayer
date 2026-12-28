@@ -122,6 +122,7 @@ class PianoKeyboard(QWidget):
         self._black_low_color = QColor("#1d4ed8")
         self._black_high_color = QColor("#93c5fd")
         self._black_idle_color = QColor("#111827")
+        self._white_idle_color = QColor("white")
         self._mouse_note: int | None = None
         self._pressed_keys: dict[int, int] = {}
         # The keyboard is designed to be stretched by a layout.  A small
@@ -341,12 +342,12 @@ class PianoKeyboard(QWidget):
                 0,
                 rect_w,
                 self.height(),
-                self.active_note_color(note) if note in self._active else Qt.GlobalColor.white,
+                self.active_note_color(note) if note in self._active else self._idle_color(note, False),
             )
             painter.drawRect(rect_x, 0, rect_w, self.height() - 1)
             if note in labels:
                 painter.setFont(self._note_label_font)
-                painter.setPen(Qt.GlobalColor.black)
+                painter.setPen(self._label_color(False))
                 painter.drawText(rect_x, self.height() - 18, rect_w, 16, int(Qt.AlignmentFlag.AlignCenter), labels[note])
         black_height = max(8, round(self.height() * 0.62))
         black_width = max(4, round(key_width * 0.62))
@@ -363,12 +364,12 @@ class PianoKeyboard(QWidget):
                 0,
                 black_width,
                 black_height,
-                self.active_note_color(note, black_key=True) if note in self._active else self._black_idle_color,
+                self.active_note_color(note, black_key=True) if note in self._active else self._idle_color(note, True),
             )
             painter.drawRect(rect_x, 0, black_width, black_height)
             if note in labels:
                 painter.setFont(self._note_label_font)
-                painter.setPen(Qt.GlobalColor.white)
+                painter.setPen(self._label_color(True))
                 painter.drawText(rect_x, black_height - 16, black_width, 14, int(Qt.AlignmentFlag.AlignCenter), labels[note])
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -723,6 +724,21 @@ class PianoKeyboard(QWidget):
         self._release_note(note)
         return True
 
+    def _idle_color(self, note: int, black_key: bool) -> QColor:
+        palette = self._background_palette
+        if palette is not None:
+            if palette.palette_id() == 2:  # PAL_KEYS
+                return palette.color(1 if black_key else 0)
+            if palette.palette_id() == 3:  # PAL_SCALE
+                return palette.color(note % 12)
+        return self._black_idle_color if black_key else self._white_idle_color
+
+    def _label_color(self, black_key: bool) -> QColor:
+        palette = self._foreground_palette
+        if palette is not None:
+            return palette.color(1 if black_key else 0)
+        return QColor("white") if black_key else QColor("black")
+
     def set_highlight_palette(self, palette: PianoPalette) -> None:
         self._highlight_palette = palette
         if palette.palette_id() == PAL_SINGLE:
@@ -750,12 +766,14 @@ class PianoKeyboard(QWidget):
 
     def set_background_palette(self, palette: PianoPalette) -> None:
         self._background_palette = palette
+        self.update()
 
     def background_palette(self) -> PianoPalette | None:
         return self._background_palette
 
     def set_foreground_palette(self, palette: PianoPalette) -> None:
         self._foreground_palette = palette
+        self.update()
 
     def foreground_palette(self) -> PianoPalette | None:
         return self._foreground_palette

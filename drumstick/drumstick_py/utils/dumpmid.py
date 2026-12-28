@@ -21,6 +21,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-dumpmid",
         description="Drumstick command line utility for dumping incoming MIDI events",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.add_argument("-p", "--port", required=True, metavar="client:port", help="Source MIDI Port.")
     args = parser.parse_args(argv)
 

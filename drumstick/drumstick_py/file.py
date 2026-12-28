@@ -1548,7 +1548,7 @@ def _read_wrk_note_array(
                         kind="note_off",
                         track=track_number,
                         channel=channel,
-                        data=bytes([key, 0]),
+                        data=bytes([key, velocity]),
                     ),
                 )
             elif kind in (0xA0, 0xB0, 0xE0) and data2 is not None:
@@ -1644,6 +1644,47 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
     tracks: dict[int, MidiTrack] = {}
     sysex_banks: dict[int, _WrkSysexBank] = {}
     track_settings: dict[int, _WrkTrackSettings] = {}
+    # C++ Sequence keeps a bar map so WRK meter/key events are placed at
+    # the tick of their bar, not at an absolute measure offset.
+    bars: list[tuple[int, int, int, int]] = []
+
+    def wrk_bar_time(bar: int) -> int:
+        if not bars:
+            return 0
+        for current_bar, _num, _den, time in bars:
+            if current_bar == bar:
+                return time
+        last_bar, last_num, last_den, last_time = bars[-1]
+        return last_time + (last_num * 4 * division // last_den) * (bar - last_bar)
+
+    def wrk_add_time_signature(bar: int, numerator: int, denominator: int) -> None:
+        if not any(current_bar == bar for current_bar, _n, _d, _t in bars):
+            time = 0 if not bars else wrk_bar_time(bar)
+            bars.append((bar, numerator, denominator, time))
+        else:
+            time = wrk_bar_time(bar)
+        add_event(
+            0,
+            MidiEvent(
+                tick=time,
+                kind="meta",
+                track=0,
+                data=bytes([numerator, denominator.bit_length() - 1, 24, 8]),
+                meta_type=0x58,
+            ),
+        )
+
+    def wrk_add_key_signature(bar: int, alterations: int) -> None:
+        add_event(
+            0,
+            MidiEvent(
+                tick=wrk_bar_time(bar),
+                kind="meta",
+                track=0,
+                data=bytes([alterations & 0xFF, 0]),
+                meta_type=0x59,
+            ),
+        )
 
     def ensure_track(track_number: int) -> MidiTrack:
         track = tracks.get(track_number)
@@ -1680,10 +1721,71 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
         payload = reader.read(chunk_len)
         chunk = _WrkReader(payload)
 
+        if chunk_id == 3:  # VARS_CHUNK: global variables, including key signature
+            if chunk.remaining < 13:
+                raise MidiFileError("Corrupted Cakewalk WRK file")
+            chunk.skip(12)
+            key_signature = chunk.read_u8()
+            add_event(
+                0,
+                MidiEvent(
+                    tick=0,
+                    kind="meta",
+                    track=0,
+                    data=bytes([key_signature & 0xFF, 0]),
+                    meta_type=0x59,
+                ),
+            )
+            continue
+
         if chunk_id == 10:  # TIMEBASE_CHUNK
             if chunk.remaining < 2:
                 raise MidiFileError("Corrupted Cakewalk WRK file")
             division = chunk.read_u16_le()
+            continue
+
+        if chunk_id == 8:  # COMMENTS_CHUNK
+            if chunk.remaining < 2:
+                raise MidiFileError("Corrupted Cakewalk WRK file")
+            text_length = chunk.read_u16_le()
+            if chunk.remaining < text_length:
+                raise MidiFileError("Corrupted Cakewalk WRK file")
+            text_data = chunk.read(text_length) if text_length else b""
+            if text_data:
+                add_event(
+                    0,
+                    MidiEvent(tick=0, kind="meta", track=0, data=text_data, meta_type=0x01),
+                )
+            continue
+
+        if chunk_id == 26:  # VARIABLE_CHUNK
+            if chunk.remaining < 32:
+                raise MidiFileError("Corrupted Cakewalk WRK file")
+            name_bytes = bytearray()
+            for _ in range(32):
+                byte = chunk.read_u8()
+                if byte == 0:
+                    break
+                name_bytes.append(byte)
+            if len(name_bytes) < 32:
+                chunk.skip(32 - len(name_bytes) - 1)
+            data = chunk.read(chunk.remaining)
+            while data.endswith(b"\x00"):
+                data = data[:-1]
+            variable_name = bytes(name_bytes).decode("latin-1", errors="replace")
+            meta_type = {
+                "Title": 0x03,
+                "Subtitle": 0x03,
+                "Copyright": 0x02,
+                "Author": 0x02,
+                "Instructions": 0x01,
+                "Keywords": 0x01,
+            }.get(variable_name)
+            if meta_type is not None and data:
+                add_event(
+                    0,
+                    MidiEvent(tick=0, kind="meta", track=0, data=data, meta_type=meta_type),
+                )
             continue
 
         if chunk_id == 24:  # TRKNAME_CHUNK
@@ -1695,6 +1797,10 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                 if name_data:
                     track.name_data = name_data
                     track.name = decode_midi_text(name_data, "latin-1").strip()
+                    add_event(
+                        track_number,
+                        MidiEvent(tick=0, kind="meta", track=track_number, data=name_data, meta_type=0x03),
+                    )
             continue
 
         if chunk_id in (1, 36):  # TRACK_CHUNK / NTRACK_CHUNK (track header variants)
@@ -1702,13 +1808,19 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                 track_number = chunk.read_u16_le()
                 primary_len = chunk.read_u8() if chunk.remaining else 0
                 primary = chunk.read_byte_array(primary_len)
+                secondary = b""
                 if chunk.remaining:
                     alt_len = chunk.read_u8()
-                    chunk.read_byte_array(alt_len)
-                if primary:
+                    secondary = chunk.read_byte_array(alt_len)
+                if primary or secondary:
                     track = ensure_track(track_number)
-                    track.name_data = primary
-                    track.name = decode_midi_text(primary, "latin-1").strip()
+                    name_data = (primary + b" " + secondary).strip()
+                    track.name_data = name_data
+                    track.name = decode_midi_text(name_data, "latin-1").strip()
+                    add_event(
+                        track_number,
+                        MidiEvent(tick=0, kind="meta", track=track_number, data=name_data, meta_type=0x03),
+                    )
                 settings = settings_for(track_number)
                 if chunk.remaining >= 1 + 1 + 1 + 1 + 1:
                     settings.channel = chunk.read_u8() & 0x0F
@@ -1724,6 +1836,10 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                     track = ensure_track(track_number)
                     track.name_data = name_data
                     track.name = decode_midi_text(name_data, "latin-1").strip()
+                    add_event(
+                        track_number,
+                        MidiEvent(tick=0, kind="meta", track=track_number, data=name_data, meta_type=0x03),
+                    )
                 if chunk.remaining >= 2 + 2 + 2 + 2 + 1 + 1 + 7 + 1 + 1 + 1:
                     bank = _wrk_signed_u16(chunk.read_u16_le())
                     patch = _wrk_signed_u16(chunk.read_u16_le())
@@ -1795,17 +1911,7 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                     numerator = chunk.read_u8()
                     denominator = 2 ** chunk.read_u8()
                     chunk.skip(4)
-                    tick = measure * division * 4
-                    add_event(
-                        0,
-                        MidiEvent(
-                            tick=tick,
-                            kind="meta",
-                            track=0,
-                            data=bytes([numerator, (denominator.bit_length() - 1), 24, 8]),
-                            meta_type=0x58,
-                        ),
-                    )
+                    wrk_add_time_signature(measure, numerator, denominator)
                 else:
                     if chunk.remaining < 2 + 1 + 1 + 1:
                         raise MidiFileError("Corrupted Cakewalk WRK file")
@@ -1813,27 +1919,8 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                     numerator = chunk.read_u8()
                     denominator = 2 ** chunk.read_u8()
                     alterations = chunk.read_u8()
-                    tick = measure * division * 4
-                    add_event(
-                        0,
-                        MidiEvent(
-                            tick=tick,
-                            kind="meta",
-                            track=0,
-                            data=bytes([numerator, (denominator.bit_length() - 1), 24, 8]),
-                            meta_type=0x58,
-                        ),
-                    )
-                    add_event(
-                        0,
-                        MidiEvent(
-                            tick=tick,
-                            kind="meta",
-                            track=0,
-                            data=bytes([alterations & 0xFF, 0]),
-                            meta_type=0x59,
-                        ),
-                    )
+                    wrk_add_time_signature(measure, numerator, denominator)
+                    wrk_add_key_signature(measure, alterations)
             continue
 
         if chunk_id in (6, 20, 44):  # SYSEX_CHUNK / SYSEX2_CHUNK / NSYSEX_CHUNK
@@ -1986,7 +2073,7 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                             kind="note_off",
                             track=track_number,
                             channel=channel,
-                            data=bytes([key, 0]),
+                            data=bytes([key, velocity]),
                         ),
                     )
                 elif kind in (0xA0, 0xB0, 0xE0):
@@ -2026,9 +2113,10 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
                 name_len = chunk.read_u8() if chunk.remaining else 0
                 name_data = chunk.read_byte_array(name_len)
                 if name_data:
-                    track = ensure_track(track_number)
-                    track.name_data = name_data
-                    track.name = decode_midi_text(name_data, "latin-1").strip()
+                    add_event(
+                        track_number,
+                        MidiEvent(tick=0, kind="meta", track=track_number, data=name_data, meta_type=0x06),
+                    )
             if chunk.remaining < 4:
                 raise MidiFileError("Corrupted Cakewalk WRK file")
             events = chunk.read_u32_le()

@@ -45,6 +45,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-dumprmi",
         description="Drumstick command line utility for decoding RMI (RIFF MIDI) files",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.add_argument("-e", "--extract", action="store_true", help="Extract the embedded standard MIDI file.")
     parser.add_argument("files", nargs="+", metavar="file", help="Input RMI file name.")
     args = parser.parse_args(argv)

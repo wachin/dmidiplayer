@@ -82,6 +82,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="drumstick-playsmf",
         description="Drumstick command line utility to play Standard MIDI Files",
     )
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 2.11.0")
     parser.add_argument("-p", "--port", required=True, metavar="client:port", help="Destination MIDI port.")
     parser.add_argument("files", nargs="+", metavar="file", help="Input SMF file(s).")
     args = parser.parse_args(argv)

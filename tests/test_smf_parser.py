@@ -122,6 +122,7 @@ class SmfParserTest(unittest.TestCase):
         wrk = b"CAKEWALK\x00\x01\x02" + wrk_chunk(24, payload) + b"\xff"
         midi = read_temp_smf(wrk, "trackname.wrk")
         self.assertEqual(midi.tracks[0].name, "Piano")
+        self.assertTrue(any(event.meta_type == 0x03 and event.text == "Piano" for event in midi.events))
 
     def test_reads_wrk_classic_track_from_first_chunk(self) -> None:
         payload = (
@@ -134,13 +135,15 @@ class SmfParserTest(unittest.TestCase):
         )
         wrk = b"CAKEWALK\x00\x01\x02" + wrk_chunk(1, payload) + b"\xff"
         midi = read_temp_smf(wrk, "track.wrk")
-        self.assertEqual(midi.tracks[0].name, "Piano")
+        self.assertEqual(midi.tracks[0].name, "Piano Part")
+        self.assertTrue(any(event.meta_type == 0x03 and event.text == "Piano Part" for event in midi.events))
 
     def test_reads_wrk_comments_from_first_chunk(self) -> None:
         payload = struct.pack("<H", 5) + b"Notes"
         wrk = b"CAKEWALK\x00\x01\x02" + wrk_chunk(8, payload) + b"\xff"
         midi = read_temp_smf(wrk, "comments.wrk")
         self.assertEqual(midi.format, 1)
+        self.assertTrue(any(event.meta_type == 0x01 and event.text == "Notes" for event in midi.events))
 
     def test_reads_wrk_track_volume_from_first_chunk(self) -> None:
         payload = struct.pack("<HH", 0, 96)
@@ -251,14 +254,22 @@ class SmfParserTest(unittest.TestCase):
         wrk = b"CAKEWALK\x00\x01\x02" + wrk_chunk(45, payload) + b"\xff"
         midi = read_temp_smf(wrk, "nstream.wrk")
         meta_events = [event for event in midi.events if event.kind == "meta"]
-        self.assertEqual(meta_events[0].tick, 16)
-        self.assertEqual(meta_events[0].text, "Hello")
+        self.assertEqual(meta_events[0].tick, 0)
+        self.assertEqual(meta_events[0].text, "Intro")
+        self.assertEqual(meta_events[1].tick, 16)
+        self.assertEqual(meta_events[1].text, "Hello")
 
     def test_reads_wrk_string_table_from_first_chunk(self) -> None:
         payload = struct.pack("<H", 2) + bytes([5]) + b"Verse" + bytes([3])
         wrk = b"CAKEWALK\x00\x01\x02" + wrk_chunk(22, payload) + b"\xff"
         midi = read_temp_smf(wrk, "strtab.wrk")
         self.assertEqual(midi.format, 1)
+
+    def test_reads_wrk_readable_variable_record(self) -> None:
+        payload = b"Title\x00" + (b"\x00" * 26) + b"Song Title"
+        wrk = b"CAKEWALK\x00\x01\x02" + wrk_chunk(26, payload) + b"\xff"
+        midi = read_temp_smf(wrk, "variable-title.wrk")
+        self.assertTrue(any(event.meta_type == 0x03 and event.text == "Song Title" for event in midi.events))
 
     def test_reads_wrk_variable_record_from_first_chunk(self) -> None:
         payload = b"Tempo\x00" + (b"\x00" * 26) + b"\x10\x20\x30\x00"
