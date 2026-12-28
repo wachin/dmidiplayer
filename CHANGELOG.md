@@ -6,6 +6,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Automatic uchardet text-encoding detection (2026-12-28)
+
+#### Added
+
+- `drumstick_py.uchardet` provides `detect_charset()`,
+  `detect_text_encoding()`, `normalize_encoding()` and the incremental
+  `CharsetDetector`.  It uses the system `libuchardet` through `ctypes`, falls
+  back to the `uchardet` command, and keeps the existing UTF-8/Latin-1
+  heuristic when neither is installed.
+- MIDI, RIFF MIDI and WRK parsers now feed all text metadata to uchardet after
+  loading and store both the raw charset and the normalized Python codec in
+  `MidiFile.detected_charset` / `MidiFile.detected_encoding`.  Title,
+  info metadata, track names, instrument names, event text and WRK metadata
+  use the detected encoding by default.
+- `Sequence` keeps uchardet auto mode when no encoding is selected, reports
+  `detected_encoding()` / `current_charset()`, and still gives an explicit
+  `set_text_encoding()` override priority.  The Lyrics dialog's Auto entry
+  shows the detected charset.
+- Added regression tests for charset normalization, incremental detection,
+  MIDI parser integration and Sequence auto/manual behavior.
+
 ### Exact utility UIs and WRK parity (2026-12-28)
 
 #### Added
@@ -300,7 +321,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **422 passed** with a Sonivox library available (system or local build); **419 passed, 3 skipped** without one.
+- Full suite: **428 passed** with a Sonivox library available (system or local build); **425 passed, 3 skipped** without one.
 
 #### Verification limits
 

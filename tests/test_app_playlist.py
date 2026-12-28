@@ -25,7 +25,7 @@ from PyQt6.QtWidgets import QToolButton
 from PyQt6.QtWidgets import QWidget
 from PyQt6.QtCore import Qt
 
-from drumstick_py import MidiConnection, MidiEvent, PianoKeyboard
+from drumstick_py import MidiConnection, MidiEvent, PianoKeyboard, uchardet_available
 from dmidiplayer_py.app import (
     MainWindow,
     PreferencesDialog,
@@ -2353,6 +2353,8 @@ class AppPlaylistTest(unittest.TestCase):
 
                 self.assertEqual(dialog.encoding_combo.currentData(), None)
                 self.assertIn("Precio €10", dialog.browser.toPlainText())
+                if uchardet_available():
+                    self.assertIn("WINDOWS-1252", dialog.encoding_combo.itemText(0))
 
     def test_lyrics_dialog_lists_extended_supported_encodings(self) -> None:
         with (

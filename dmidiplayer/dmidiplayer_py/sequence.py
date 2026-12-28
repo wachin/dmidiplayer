@@ -82,20 +82,39 @@ class Sequence(QObject):
         super().__init__(parent)
         self.midi: MidiFile | None = None
         self._text_encoding: str | None = None
+        self._detected_encoding: str | None = None
 
     def load_file(self, file_name: str | Path) -> None:
         self.midi = read_smf(file_name)
+        self._detected_encoding = self.midi.detected_encoding
         self.loaded.emit()
 
     def clear(self) -> None:
         self.midi = None
+        self._detected_encoding = None
         self.loaded.emit()
 
     def set_text_encoding(self, encoding: str | None) -> None:
+        """Set an explicit override; ``None`` restores uchardet auto mode."""
         self._text_encoding = encoding
 
     def text_encoding(self) -> str | None:
+        """Return the explicitly selected encoding, if any."""
         return self._text_encoding
+
+    def detected_encoding(self) -> str | None:
+        """Return the encoding detected by uchardet for the loaded file."""
+        return self._detected_encoding
+
+    def current_charset(self) -> str | None:
+        """Return the raw uchardet charset name, matching C++ currentCharset()."""
+        if self.midi is None:
+            return None
+        return self.midi.detected_charset
+
+    def effective_text_encoding(self) -> str | None:
+        """Explicit override when present, otherwise the detected encoding."""
+        return self._text_encoding or self._detected_encoding
 
     @property
     def events(self) -> list[MidiEvent]:
@@ -325,22 +344,23 @@ class Sequence(QObject):
             return {}
         if not self.midi.info_data:
             return dict(self.midi.info)
+        encoding = self.effective_text_encoding()
         return {
-            key: decode_midi_text(data, self._text_encoding).strip()
+            key: decode_midi_text(data, encoding).strip()
             for key, data in self.midi.info_data.items()
-            if decode_midi_text(data, self._text_encoding).strip()
+            if decode_midi_text(data, encoding).strip()
         }
 
     def _decode_track_text(self, data: bytes, fallback: str) -> str:
         if not data:
             return fallback
-        return decode_midi_text(data, self._text_encoding).strip()
+        return decode_midi_text(data, self.effective_text_encoding()).strip()
 
     def text_events(self) -> list[object]:
         if self.midi is None:
             return []
         return [
-            SequenceTextEvent(event, self.text_encoding)
+            SequenceTextEvent(event, self.effective_text_encoding)
             for event in self.midi.text_events
         ]
 

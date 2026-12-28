@@ -67,6 +67,13 @@ from .pianopalette import (
     PianoPalette,
 )
 from .settingsfactory import SettingsFactory
+from .uchardet import (
+    CharsetDetector,
+    detect_charset,
+    detect_text_encoding,
+    normalize_encoding,
+    uchardet_available,
+)
 from .widgets import (
     LabelAlteration,
     LabelCentralOctave,
@@ -98,6 +105,11 @@ __all__ = [
     "PalettePolicy",
     "PianoPalette",
     "SettingsFactory",
+    "CharsetDetector",
+    "detect_charset",
+    "detect_text_encoding",
+    "normalize_encoding",
+    "uchardet_available",
     "KeySignature",
     "LabelAlteration",
     "LabelCentralOctave",

@@ -20,6 +20,9 @@ by the standalone Python port:
 - **File:** SMF format 0/1/2 reading and writing (`MidiFile.write()`,
   `write_smf()`), RIFF RMID and Cakewalk WRK parsing, running status, SysEx,
   lyrics/text, tempo, time/key signatures and bar/tick conversion.
+  Text metadata uses automatic `uchardet` detection when `libuchardet` or the
+  `uchardet` command is available; every text event also remains manually
+  overridable from the Lyrics encoding selector.
 - **RT:** ALSA sequencer and Network MIDI input/output, FluidSynth, SonivoxEAS
   and dummy outputs, a streaming `MidiParser`, MIDI Thru support and a
   `BackendManager` that exposes input and output drivers.

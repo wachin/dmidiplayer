@@ -3,7 +3,8 @@
 The original Drumstick file library supports SMF, RIFF MIDI, and Cakewalk WRK.
 This module starts with SMF because it unlocks dmidiplayer's main workflow and
 keeps the first Python version dependency-free on Debian 12. It also supports
-the common RIFF/RMID wrapper used by some MIDI collections.
+the common RIFF/RMID wrapper used by some MIDI collections. Optional uchardet
+text-encoding detection is shared with the Sequence model.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 import struct
+
+from .uchardet import CharsetDetector, normalize_encoding
 
 WRK_HEADER = b"CAKEWALK"
 WRK_CHUNK_NAMES: dict[int, str] = {
@@ -155,6 +158,9 @@ class _WrkHeader:
     new_sysex_name: str | None = None
 
 
+TEXT_META_TYPES = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07}
+
+
 def decode_midi_text(data: bytes, preferred_encoding: str | None = None) -> str:
     if preferred_encoding is not None:
         return data.decode(preferred_encoding, errors="replace")
@@ -178,10 +184,11 @@ class MidiEvent:
     channel: int | None = None
     data: bytes = b""
     meta_type: int | None = None
+    encoding: str | None = None
 
     @property
     def text(self) -> str:
-        return decode_midi_text(self.data)
+        return decode_midi_text(self.data, self.encoding)
 
     @property
     def tempo_us_per_quarter(self) -> int | None:
@@ -218,13 +225,14 @@ class TextEvent:
     tick: int
     meta_type: int
     data: bytes
+    encoding: str | None = None
 
     @property
     def text(self) -> str:
-        return decode_midi_text(self.data)
+        return decode_midi_text(self.data, self.encoding)
 
     def decoded_text(self, preferred_encoding: str | None = None) -> str:
-        return decode_midi_text(self.data, preferred_encoding)
+        return decode_midi_text(self.data, preferred_encoding or self.encoding)
 
 
 @dataclass(slots=True)
@@ -244,6 +252,8 @@ class MidiFile:
     tracks: list[MidiTrack]
     info: dict[str, str] = field(default_factory=dict)
     info_data: dict[str, bytes] = field(default_factory=dict)
+    detected_charset: str | None = None
+    detected_encoding: str | None = None
     _events_cache: list[MidiEvent] | None = field(default=None, init=False, repr=False)
     _length_ticks_cache: int | None = field(default=None, init=False, repr=False)
     _tempo_changes_cache: list[TempoChange] | None = field(default=None, init=False, repr=False)
@@ -257,6 +267,10 @@ class MidiFile:
     _length_microseconds_cache: int | None = field(default=None, init=False, repr=False)
     _bar_count_cache: int | None = field(default=None, init=False, repr=False)
     _title_cache: str | None = field(default=None, init=False, repr=False)
+
+    def decode_text(self, data: bytes, preferred_encoding: str | None = None) -> str:
+        """Decode one text record using an override or this file's detection."""
+        return decode_midi_text(data, preferred_encoding or self.detected_encoding)
 
     @property
     def events(self) -> list[MidiEvent]:
@@ -325,8 +339,16 @@ class MidiFile:
             text_events: list[TextEvent] = []
             for track_number, track in enumerate(self.tracks):
                 for event in track.events:
-                    if event.kind == "meta" and event.meta_type in (0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07):
-                        text_events.append(TextEvent(track_number, event.tick, event.meta_type, event.data))
+                    if event.kind == "meta" and event.meta_type in TEXT_META_TYPES:
+                        text_events.append(
+                            TextEvent(
+                                track_number,
+                                event.tick,
+                                event.meta_type,
+                                event.data,
+                                self.detected_encoding,
+                            )
+                        )
             self._text_events_cache = sorted(text_events, key=lambda event: (event.tick, event.track, event.meta_type))
         return self._text_events_cache
 
@@ -341,12 +363,14 @@ class MidiFile:
         if self._title_cache is not None:
             return self._title_cache
         for event in self.events:
-            if event.kind == "meta" and event.meta_type in (0x03, 0x01) and event.text.strip():
-                self._title_cache = event.text.strip()
-                return self._title_cache
+            if event.kind == "meta" and event.meta_type in (0x03, 0x01):
+                text = self.decode_text(event.data).strip()
+                if text:
+                    self._title_cache = text
+                    return self._title_cache
         info_name_data = self.info_data.get("Name", b"")
         if info_name_data:
-            self._title_cache = decode_midi_text(info_name_data).strip()
+            self._title_cache = self.decode_text(info_name_data).strip()
             return self._title_cache
         info_name = self.info.get("Name", "").strip()
         if info_name:
@@ -781,7 +805,16 @@ def _read_midi_file_bytes(data: bytes, path: Path) -> MidiFile:
             raise MidiFileError("Missing MIDI track chunk")
         track_size = reader.read_u32()
         tracks.append(_read_track(reader.read(track_size), track_number))
-    return MidiFile(path=path, format=midi_format, division=division, tracks=tracks, info=info, info_data=info_data)
+    midi = MidiFile(
+        path=path,
+        format=midi_format,
+        division=division,
+        tracks=tracks,
+        info=info,
+        info_data=info_data,
+    )
+    _finalize_midi_text_encoding(midi)
+    return midi
 
 
 def _unwrap_rmid_data(data: bytes) -> tuple[bytes, dict[str, str], dict[str, bytes]]:
@@ -1633,6 +1666,34 @@ def _read_wrk_note_array(
             )
 
 
+def _finalize_midi_text_encoding(midi: MidiFile) -> None:
+    """Detect the file charset the way C++ Sequence's uchardet handle does."""
+    detector = CharsetDetector()
+    for track in midi.tracks:
+        for event in track.events:
+            if event.kind == "meta" and event.meta_type in TEXT_META_TYPES:
+                detector.feed(event.data)
+    for data in midi.info_data.values():
+        detector.feed(data)
+    charset = detector.result()
+    midi.detected_charset = charset
+    midi.detected_encoding = normalize_encoding(charset)
+    for track in midi.tracks:
+        for event in track.events:
+            if event.kind == "meta" and event.meta_type in TEXT_META_TYPES:
+                event.encoding = midi.detected_encoding
+    if midi.info_data:
+        for key, value in midi.info_data.items():
+            midi.info[key] = decode_midi_text(value, midi.detected_encoding).strip()
+    for track in midi.tracks:
+        if track.name_data:
+            track.name = decode_midi_text(track.name_data, midi.detected_encoding).strip()
+        if track.instrument_name_data:
+            track.instrument_name = decode_midi_text(
+                track.instrument_name_data, midi.detected_encoding
+            ).strip()
+
+
 def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
     header = _read_wrk_header(data, path)
     reader = _WrkReader(data)
@@ -2135,13 +2196,15 @@ def _read_wrk_file_bytes(data: bytes, path: Path) -> MidiFile:
     if not tracks:
         tracks[0] = MidiTrack()
     track_list = [tracks[index] for index in sorted(tracks)]
-    return MidiFile(
+    midi = MidiFile(
         path=path,
         format=1,
         division=division,
         tracks=track_list,
         info={"wrk_version": f"{header.major_version}.{header.minor_version}"},
     )
+    _finalize_midi_text_encoding(midi)
+    return midi
 
 
 def _read_track(data: bytes, track_number: int) -> MidiTrack:

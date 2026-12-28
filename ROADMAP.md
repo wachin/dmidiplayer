@@ -94,11 +94,11 @@ Drumstick documentation. It is the target list for the whole migration.
 ### File Formats And Parsing
 
 - [x] Open `.mid`, `.midi`, `.kar`, and RIFF-wrapped `.rmi` files.
-- [ ] Open Cakewalk `.wrk` files.
+- [x] Open Cakewalk `.wrk` files.
 - [x] Port RIFF MIDI.
 - [x] Preserve channel MIDI events, meta events, lyrics, text, markers, cue points,
   tempo changes, time signatures, key signatures, and SysEx.
-- [ ] Detect or allow choosing text/lyrics encoding.
+- [x] Detect or allow choosing text/lyrics encoding.
 - [x] Report file errors without closing the application.
 - [x] Keep enough metadata for lyrics, channel views, player piano, duration, bars,
   and position lookup.
@@ -624,8 +624,8 @@ Notes:
 - After `compileall`, generated `__pycache__` directories can be removed if
   desired.
 - With a Sonivox library available (system or local build) the complete suite
-  reports **422 passed**; without one the three Sonivox tests are
-  skipped and the result is **419 passed, 3 skipped**.  An optional ALSA
+  reports **428 passed**; without one the three Sonivox tests are
+  skipped and the result is **425 passed, 3 skipped**.  An optional ALSA
   fixture can add one more skip when `/dev/snd/seq` is unavailable.
 - UI layout tests render offscreen at 1360x768 and 1920x1080 and assert that
   every keyboard of every tab is inside its page, so they catch key clipping
@@ -730,7 +730,7 @@ than assuming the previous roadmap notes were correct.
 ### Verification
 
 - `QT_QPA_PLATFORM=offscreen PYTHONPATH=drumstick:dmidiplayer python3 -m pytest tests -q`
-  -> 422 passed with a Sonivox library; 419 passed, 3 skipped without one.
+  -> 428 passed with a Sonivox library; 425 passed, 3 skipped without one.
 - Offscreen screenshots were used during the audit but are not kept in the
   repository.
 - The six original files in `MIDI-Karaoke/` are loaded and analysed by
@@ -762,7 +762,7 @@ than assuming the previous roadmap notes were correct.
   the C++ window uses one scrolling/stretched column of 16 channel frames.
 - [ ] The PyQt6 window is still a hand-written adaptation, not a complete
   `guiplayer.ui` conversion; some original menu/view controls remain pending.
-- [ ] WRK full parity and `uchardet` integration remain pending.
+- [x] WRK parity and `uchardet` text-encoding integration are implemented.
 - [ ] Initial transpose affects note events, but still needs integration with song
   settings, locked channels, and final UI.
 - [x] Reset per-channel mute/solo/volume/program/lock state when loading a new
@@ -777,9 +777,10 @@ than assuming the previous roadmap notes were correct.
   not yet ported.
 - [ ] Temporary playlist navigation and auto-advance exist, but full playlist dialog,
   `.lst` open/save, repeat, and shuffle are still missing.
-- [ ] Cakewalk WRK loads streams, tempo, meter/key, SysEx banks, markers, segments and
-  per-track settings, but is still not at full parity with `qwrk.cpp`.
-- [ ] `uchardet` is not connected to the Python parser yet.
+- [x] Cakewalk WRK loads streams, tempo, meter/key, SysEx banks, markers, segments and
+  per-track settings with the C++ `Sequence::wrk*` conversion behavior.
+- [x] `uchardet` detection is connected to the Python parser, with a manual
+  encoding override and command/library fallbacks.
 - [ ] Automated tests exist but coverage still needs to grow.
 - [x] The Spanish translation is translated and compiled to `.qm`.
 
@@ -1075,10 +1076,10 @@ Tasks:
     - [x] Note-array special records: expression (5) and chord (7) become cue meta events,
       hairpin (6) is skipped, and inline SysEx (8) is stored as bank 0.
   - [x] Validate time signature/key signature mapping beyond the simple measure→tick approximation.
-- [ ] Integrate encoding detection (still pending):
-  - [ ] use `uchardet` through external command or `ctypes` binding;
-  - [ ] map encodings to Python codecs;
-  - [ ] preserve karaoke lyrics behavior.
+- [x] Integrate encoding detection:
+  - [x] use `uchardet` through external command or `ctypes` binding;
+  - [x] map encodings to Python codecs;
+  - [x] preserve karaoke lyrics behavior.
 - [x] Define Python exceptions equivalent to C++ load errors.
 - [ ] Create small MIDI fixtures for tests:
   - [x] format 0;
@@ -1173,7 +1174,7 @@ Original C++ files to cover:
   - [x] apply selected text encoding to track and instrument metadata in the sequence model;
   - [x] expose a broader supported text-encoding list to the Lyrics UI;
   - [x] decode RIFF INFO metadata through the selected sequence encoding;
-  - [ ] port codec lookup and metadata.
+  - [x] port codec lookup and metadata.
 - [ ] `seqplayer.*`
   - [ ] replace simple timer with precise scheduler;
   - [x] respect tempo, pitch shift, volume, mute, lock, and programs;

@@ -3345,6 +3345,19 @@ class MainWindow(QMainWindow):
         if self.lyrics_dialog is None:
             return
         self.lyrics_dialog.set_selected_encoding(self.lyrics_encoding)
+        detected_charset = self.player.sequence.current_charset()
+        if detected_charset:
+            self.lyrics_dialog.encoding_combo.setItemText(
+                0, self.tr("Auto ({charset})").format(charset=detected_charset)
+            )
+            self.lyrics_dialog.encoding_combo.setItemData(
+                0,
+                self.tr("Detected by uchardet: {charset}").format(charset=detected_charset),
+                Qt.ItemDataRole.ToolTipRole,
+            )
+        else:
+            self.lyrics_dialog.encoding_combo.setItemText(0, self.tr("Auto"))
+            self.lyrics_dialog.encoding_combo.setItemData(0, "", Qt.ItemDataRole.ToolTipRole)
         track_names: dict[int, str] = {}
         midi = self.player.sequence.midi
         if midi is not None:
