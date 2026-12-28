@@ -185,6 +185,27 @@ def bundled_icon(icon_name: str) -> QIcon:
     return QIcon()
 
 
+def configure_auxiliary_window(dialog: QDialog) -> None:
+    """Give auxiliary views normal title-bar minimize/maximize controls.
+
+    QDialog defaults to the Dialog window type, which makes many window
+    managers hide the minimize and maximize buttons even though these windows
+    are independent, non-modal views.  Prompting a normal top-level Window type
+    keeps the QDialog behavior while restoring the standard title-bar buttons.
+    """
+    flags = dialog.windowFlags()
+    flags &= ~Qt.WindowType.WindowType_Mask
+    flags |= (
+        Qt.WindowType.Window
+        | Qt.WindowType.WindowTitleHint
+        | Qt.WindowType.WindowSystemMenuHint
+        | Qt.WindowType.WindowMinimizeButtonHint
+        | Qt.WindowType.WindowMaximizeButtonHint
+        | Qt.WindowType.WindowCloseButtonHint
+    )
+    dialog.setWindowFlags(flags)
+
+
 CUSTOM_VIEW_ICONS = {
     "channels_action": "view-channels-custom",
     "pianola_action": "view-pianola-custom",
@@ -688,6 +709,7 @@ class ChannelsDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        configure_auxiliary_window(self)
         self.setWindowTitle(self.tr("MIDI Channels"))
         self.channel_rows: dict[int, int] = {}
         self._label_changed_callback: object | None = None
@@ -967,6 +989,7 @@ class PianolaDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        configure_auxiliary_window(self)
         self.setWindowTitle(self.tr("Piano Player"))
         self._channel_keyboards: dict[int, PianoKeyboard] = {}
         self._channel_visibility: dict[int, QCheckBox] = {}
@@ -1503,6 +1526,7 @@ class LyricsDialog(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        configure_auxiliary_window(self)
         self.setWindowTitle(self.tr("Lyrics and Texts"))
         self._text_events: list[object] = []
         self._track_counts: dict[int, int] = {}

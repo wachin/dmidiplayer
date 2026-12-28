@@ -50,6 +50,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 #### Changed
 
+- The Channels, Piano Player and Lyrics windows now use a normal top-level
+  window type, so their title bars expose Minimize and Maximize in addition to
+  Close.
 - **Channels window redesigned for clarity.**  Activity is now a separate
   meter, Volume has its own column with a clear groove, blue fill, white handle
   and percentage readout, and the table explains the controls with a short
@@ -243,7 +246,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **389 passed** with a Sonivox library available (system or local build); **386 passed, 3 skipped** without one.
+- Full suite: **390 passed** with a Sonivox library available (system or local build); **387 passed, 3 skipped** without one.
 
 #### Verification limits
 

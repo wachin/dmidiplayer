@@ -1403,6 +1403,28 @@ class AppPlaylistTest(unittest.TestCase):
 
                 self.assertEqual((dialog.x(), dialog.y(), dialog.width(), dialog.height()), (0, 48, 820, 360))
 
+    def test_view_auxiliary_windows_have_minimize_and_maximize_buttons(self) -> None:
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([])
+            dialogs = [
+                window._ensure_channels_dialog(),
+                window._ensure_pianola_dialog(),
+                window._ensure_lyrics_dialog(),
+            ]
+            for dialog in dialogs:
+                flags = dialog.windowFlags()
+                self.assertEqual(
+                    int(flags) & int(Qt.WindowType.WindowType_Mask),
+                    int(Qt.WindowType.Window),
+                )
+                self.assertTrue(flags & Qt.WindowType.WindowMinimizeButtonHint)
+                self.assertTrue(flags & Qt.WindowType.WindowMaximizeButtonHint)
+                self.assertTrue(flags & Qt.WindowType.WindowCloseButtonHint)
+            window.close()
+
     def test_lyrics_action_opens_dialog(self) -> None:
         shown: list[str] = []
 
