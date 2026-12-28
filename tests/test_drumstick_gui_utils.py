@@ -4,12 +4,14 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from drumstick_py import DummyMidiInput, DummyMidiOutput
+from drumstick_py import DummyMidiInput, DummyMidiOutput, MidiConnection
+import drumstick_py.utils.drumgrid as drumgrid_module
 from drumstick_py.utils.drumgrid import DrumGridWindow
 from drumstick_py.utils.vpiano import ConnectionsDialog, PreferencesDialog, VPianoWindow
 from drumstick_py.utils.vpianosettings import VPianoSettings
@@ -68,6 +70,47 @@ class DrumstickGuiUtilityTest(unittest.TestCase):
         self.assertTrue(window.output.events)
         self.assertIn("note_on", [event.kind for event in window.output.events])
         window.stop()
+        window.close()
+
+    def test_drumgrid_note_duration_and_fluid_synth_autoconnection(self) -> None:
+        class AutoBackend(FakeBackend):
+            def connections(self, driver: str = "dummy") -> list[object]:
+                del driver
+                return [
+                    MidiConnection(
+                        driver="alsa",
+                        name="128:0 FLUID Synth (999): Synth input port (999:0)",
+                        client=128,
+                        port=0,
+                        client_name="FLUID Synth (999)",
+                        port_name="Synth input port (999:0)",
+                    )
+                ]
+
+        class FakeAlsaOutput:
+            def __init__(self, name: str, parent=None) -> None:
+                self.name = name
+                self.connected: list[str] = []
+                self.closed = False
+
+            def connect_to(self, connection: str) -> None:
+                self.connected.append(connection)
+
+            def close(self) -> None:
+                self.closed = True
+
+            def connected_connections(self) -> list[object]:
+                return [object()] if self.connected else []
+
+        window = DrumGridWindow(AutoBackend())
+        window.tempo_slider.setValue(120)
+        self.assertEqual(window.note_duration_ms(), 42)
+        window.tempo_slider.setValue(60)
+        self.assertEqual(window.note_duration_ms(), 83)
+        with patch.object(drumgrid_module, "AlsaSequencerOutput", FakeAlsaOutput):
+            self.assertTrue(window._auto_connect_fluid_synth())
+        self.assertIn("FLUID Synth", window._connection_name)
+        self.assertEqual(window.output.connected, [window._connection_name])
         window.close()
 
     def test_vpiano_keyboard_sends_midi_and_preferences(self) -> None:

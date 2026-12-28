@@ -6,12 +6,13 @@ import argparse
 import sys
 from typing import Sequence
 
-from PyQt6.QtCore import QAbstractTableModel, QModelIndex, QSettings, Qt, QTimer
+from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QApplication, QInputDialog, QMainWindow, QMessageBox
 
 from ..file import MidiEvent
 from ..rt import AlsaSequencerOutput, BackendManager, MidiOutputError
+from ..settingsfactory import SettingsFactory
 from .about import AboutDialog
 from .ui import drumgrid_ui, drumgridabout_ui
 
@@ -134,6 +135,8 @@ class DrumGridModel(QAbstractTableModel):
 
 class DrumGridWindow(QMainWindow):
     TEMPO_DEFAULT = 120
+    NOTE_DURATION = 10
+    RESOLUTION = 120
 
     def __init__(self, backend: BackendManager | None = None, port: str | None = None) -> None:
         super().__init__()
@@ -142,6 +145,7 @@ class DrumGridWindow(QMainWindow):
         self.manager = backend or BackendManager(self)
         self._custom_backend = backend is not None
         self.output: object | None = None
+        self._connection_name = ""
         if port:
             self.subscribe(port)
         self.model = DrumGridModel(self)
@@ -190,12 +194,47 @@ class DrumGridWindow(QMainWindow):
     def _shortcut(self, value: str) -> None:
         self.model.change_cell(self.table.currentIndex(), value)
 
-    def subscribe(self, port_name: str) -> None:
+    def subscribe(self, port_name: str) -> bool:
+        """Connect to one ALSA output and replace any previous port cleanly."""
+        new_output = None
         try:
-            self.output = AlsaSequencerOutput("DrumGrid", parent=self)
-            self.output.connect_to(port_name)
+            new_output = AlsaSequencerOutput("DrumGrid", parent=self)
+            new_output.connect_to(port_name)
         except MidiOutputError as exc:
+            if new_output is not None:
+                new_output.close()
             QMessageBox.warning(self, self.tr("MIDI port subscription"), str(exc))
+            return False
+        previous = self.output
+        self.output = new_output
+        self._connection_name = port_name
+        if previous is not None and previous is not new_output:
+            previous.close()
+        self.statusBar().showMessage(
+            self.tr("Connected to {connection}").format(connection=port_name), 5000
+        )
+        return True
+
+    def _auto_connect_fluid_synth(self) -> bool:
+        """Prefer an available QSynth/FluidSynth ALSA input when possible."""
+        for connection in self.manager.connections("alsa"):
+            text = f"{connection.client_name} {connection.port_name} {connection.name}".casefold()
+            if "fluid" in text or "qsynth" in text:
+                if self.subscribe(connection.name):
+                    SettingsFactory().get_qsettings().setValue("MIDI/Connection", connection.name)
+                    return True
+        return False
+
+    def _output_is_connected(self) -> bool:
+        if self.output is None:
+            return False
+        checker = getattr(self.output, "connected_connections", None)
+        if not callable(checker):
+            return True
+        try:
+            return bool(checker())
+        except MidiOutputError:
+            return False
 
     def about(self) -> None:
         AboutDialog(drumgridabout_ui.Ui_AboutClass, self).exec()
@@ -216,11 +255,17 @@ class DrumGridWindow(QMainWindow):
             self, self.tr("MIDI port subscription"), self.tr("Output port:"), items, 0, False
         )
         if accepted and item:
-            self.subscribe(item)
-            QSettings().setValue("MIDI/Connection", item)
+            if self.subscribe(item):
+                SettingsFactory().get_qsettings().setValue("MIDI/Connection", item)
 
     def _ensure_output(self) -> object | None:
+        if self.output is not None and self._output_is_connected():
+            return self.output
         if self.output is not None:
+            previous = self.output
+            self.output = None
+            previous.close()
+        if self._auto_connect_fluid_synth():
             return self.output
         if not self._custom_backend:
             try:
@@ -237,6 +282,11 @@ class DrumGridWindow(QMainWindow):
                 continue
         return None
 
+    def note_duration_ms(self) -> int:
+        """Mirror the C++ NoteEvent duration (10 ticks at PPQ 120)."""
+        tempo = max(1, self.tempo_slider.value())
+        return max(1, round(self.NOTE_DURATION * 60_000 / (tempo * self.RESOLUTION)))
+
     @staticmethod
     def decode_velocity(value: str) -> int:
         if value == "f":
@@ -250,8 +300,11 @@ class DrumGridWindow(QMainWindow):
         return max(0, min(127, round(127 * number / 9)))
 
     def play(self) -> None:
+        if self.output is None:
+            self._auto_connect_fluid_synth()
         output = self._ensure_output()
         if output is None:
+            self.statusBar().showMessage(self.tr("No MIDI output connection"), 5000)
             return
         output.send_event(MidiEvent(tick=0, kind="program_change", channel=9, data=bytes([0])))
         output.send_event(MidiEvent(tick=0, kind="control_change", channel=9, data=bytes([7, 100])))
@@ -276,7 +329,7 @@ class DrumGridWindow(QMainWindow):
             note = int(self.model.pattern_key(row))
             output.send_event(MidiEvent(tick=0, kind="note_on", channel=9, data=bytes([note, velocity])))
             QTimer.singleShot(
-                10,
+                self.note_duration_ms(),
                 lambda note=note: output.send_event(
                     MidiEvent(tick=0, kind="note_off", channel=9, data=bytes([note, 0]))
                 ),
@@ -294,7 +347,7 @@ class DrumGridWindow(QMainWindow):
         self.statusBar().showMessage(self.tr("Stopped"))
 
     def _load_settings(self) -> None:
-        settings = QSettings()
+        settings = SettingsFactory().get_qsettings()
         settings.beginGroup("Window")
         self.restoreGeometry(settings.value("Geometry", self.saveGeometry()))
         self.restoreState(settings.value("State", self.saveState()))
@@ -303,8 +356,14 @@ class DrumGridWindow(QMainWindow):
         self.tempo_slider.setValue(int(settings.value("Tempo", self.TEMPO_DEFAULT)))
         connection = str(settings.value("Connection", ""))
         settings.endGroup()
-        if connection:
-            self.subscribe(connection)
+        if self._connection_name:
+            # An explicit --port argument wins over the saved setting.
+            pass
+        elif connection:
+            if not self.subscribe(connection):
+                self._auto_connect_fluid_synth()
+        elif not self._custom_backend:
+            self._auto_connect_fluid_synth()
         settings.beginGroup("Pattern")
         keys = sorted(settings.allKeys())
         if keys:
@@ -318,16 +377,14 @@ class DrumGridWindow(QMainWindow):
         settings.endGroup()
 
     def _save_settings(self) -> None:
-        settings = QSettings()
+        settings = SettingsFactory().get_qsettings()
         settings.beginGroup("Window")
         settings.setValue("Geometry", self.saveGeometry())
         settings.setValue("State", self.saveState())
         settings.endGroup()
         settings.beginGroup("MIDI")
         settings.setValue("Tempo", self.tempo_slider.value())
-        current = getattr(self.output, "current_connection", None)
-        connection = current() if callable(current) else None
-        settings.setValue("Connection", getattr(connection, "name", ""))
+        settings.setValue("Connection", self._connection_name)
         settings.endGroup()
         settings.beginGroup("Pattern")
         for row in range(self.model.rowCount()):

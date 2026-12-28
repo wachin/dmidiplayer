@@ -6,6 +6,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Drum Grid / QSynth connection fix (2026-12-28)
+
+- Drum Grid now auto-connects to an available QSynth/FluidSynth ALSA MIDI
+  input when there is no saved connection, or when the saved QSynth port is
+  stale after a restart.  The explicitly selected port still wins.
+- Selecting a port now cleanly closes the previous output instead of leaving
+  duplicate DrumGrid clients connected, and reports the connection in the
+  status bar.
+- The selected connection is now persisted again (it was being overwritten
+  with an empty value on close), so reopening Drum Grid keeps the destination.
+- Note gates now use the C++ 10-tick duration (about 42 ms at 120 BPM/PPQ 120)
+  instead of a fixed 10 ms.
+- Fixed the ALSA port-subscription query direction so `connected_connections()`
+  sees active subscribers.
+- Added tests for the note duration and QSynth auto-connection behavior.
+
 ### Root launchers (2026-12-28)
 
 - Added repository-root `.sh` launchers for the main application
@@ -333,7 +349,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **430 passed** with a Sonivox library available (system or local build); **427 passed, 3 skipped** without one.
+- Full suite: **431 passed** with a Sonivox library available (system or local build); **428 passed, 3 skipped** without one.
 
 #### Verification limits
 

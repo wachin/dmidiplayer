@@ -399,7 +399,7 @@ class AlsaSequencerOutput(MidiOutputCompat, QObject):
             )
         self._client = self._alsa.lib.snd_seq_client_id(self._seq)
         self._alsa.lib.snd_seq_set_client_name(self._seq, self.name.encode())
-        caps = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_SUBS_READ
+        caps = SND_SEQ_PORT_CAP_READ | SND_SEQ_PORT_CAP_WRITE | SND_SEQ_PORT_CAP_SUBS_READ
         port_type = SND_SEQ_PORT_TYPE_MIDI_GENERIC | SND_SEQ_PORT_TYPE_APPLICATION
         with _suppress_stderr_fd(_alsa_suppress_stderr(self._alsa)):
             self._port = self._alsa.lib.snd_seq_create_simple_port(self._seq, b"MIDI out", caps, port_type)
@@ -475,7 +475,7 @@ class AlsaSequencerOutput(MidiOutputCompat, QObject):
             self._seq,
             root_client=self._client,
             root_port=self._port,
-            query_type=_SND_SEQ_QUERY_SUBS_WRITE,
+            query_type=_SND_SEQ_QUERY_SUBS_READ,
         )
         available: dict[tuple[int, int], MidiConnection] = {}
         for port in self.connections():
