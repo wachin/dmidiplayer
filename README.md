@@ -223,9 +223,12 @@ DMIDIPLAYER_SONIVOX_LIB=/path/to/libsonivox.so.3 ./dmidiplayer-py -d sonivox
 DMIDIPLAYER_FLUIDSYNTH_AUDIO=pulseaudio ./dmidiplayer-py -d fluidsynth
 ```
 
-`Tools -> MIDI Connections` lists every available driver.  When using
-ALSA/QSynth, an older Python build may have left QSynth's channel 10 melodic;
-restart QSynth once to clear that state.
+`Tools -> MIDI Connections` lists every available driver.  Choose
+**ALSA (QSynth / hardware)** and then the QSynth/FluidSynth input port.  The
+convenience action **Tools -> Use QSynth (ALSA)** selects ALSA and connects to
+the running QSynth input automatically; the choice and destination are saved.
+When using ALSA/QSynth, an older Python build may have left QSynth's channel 10
+melodic; restart QSynth once to clear that state.
 
 The Preferences option "Send MIDI reset SysEx before playback" currently
 sends a single GM Reset.  Selecting GM, GS or XG individually, as the
@@ -251,11 +254,11 @@ backend loads `/usr/share/sounds/sf2/FluidR3_GM.sf2` automatically. QSynth
 remains available as an ALSA destination and loads its own SoundFont through
 the `Soundfonts` configuration page.
 
-With QjackCtl running and QSynth open, select the `ALSA` output in
-`Tools -> MIDI Connections`; dmidiplayer PyQt6 can then send MIDI events
+With QSynth open, select `Tools -> Use QSynth (ALSA)` or choose the
+**ALSA (QSynth / hardware)** output in `Tools -> MIDI Connections` and select
+the QSynth/FluidSynth input port.  dmidiplayer PyQt6 can then send MIDI events
 through the ALSA sequencer to QSynth. The application includes an ALSA MIDI
-destination selector so the output can be connected
-directly from the UI.
+destination selector so the output can be connected directly from the UI.
 
 ## Tested on AV Linux MX Edition 25.2 (MX Linux 25 / Debian 13)
 

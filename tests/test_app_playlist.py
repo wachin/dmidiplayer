@@ -363,6 +363,9 @@ class FakeAlsaBackendManager:
             self.output.connect_to(connection)
         return self.output
 
+    def connections(self, driver: str = "alsa") -> list[MidiConnection]:
+        return self.output.connections() if driver == "alsa" else []
+
 
 def write_two_bar_midi(path: Path) -> None:
     header = chunk(b"MThd", b"\x00\x00\x00\x01\x01\xe0")
@@ -3907,6 +3910,23 @@ class AppPlaylistTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         _, kwargs = main_window_class.call_args
         self.assertEqual(kwargs["output_driver"], "fluidsynth")
+
+    def test_use_qsynth_action_switches_to_alsa(self) -> None:
+        FakeSettings.midi_destination_value = ""
+        FakeSettings.midi_driver_value = "sonivox"
+        with (
+            patch("dmidiplayer_py.app.BackendManager", FakeAlsaBackendManager),
+            patch("dmidiplayer_py.app.AppSettings", FakeSettings),
+        ):
+            window = MainWindow([], output_driver="sonivox")
+            window.use_qsynth_action.trigger()
+
+            self.assertEqual(window._output_driver, "alsa")
+            self.assertEqual(FakeAlsaBackendManager.last_driver, "alsa")
+            self.assertEqual(
+                window.output.connected_connections()[0].name,
+                "128:0 QSynth: MIDI",
+            )
 
     def test_manual_midi_connection_is_saved(self) -> None:
         FakeSettings.midi_destination_value = ""

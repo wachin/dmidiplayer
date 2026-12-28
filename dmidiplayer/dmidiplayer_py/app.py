@@ -2141,6 +2141,9 @@ class MainWindow(QMainWindow):
         self.connections_dialog_action = QAction(self.tr("Connections..."), self)
         self.connections_dialog_action.setObjectName("connections_dialog_action")
         self.connections_dialog_action.triggered.connect(self._show_connections_dialog)
+        self.use_qsynth_action = QAction(self.tr("Use QSynth (ALSA)"), self)
+        self.use_qsynth_action.setObjectName("use_qsynth_action")
+        self.use_qsynth_action.triggered.connect(self._use_qsynth)
         self.connect_midi_action = QAction(self.tr("Connect MIDI Destination"), self)
         self.connect_midi_action.setObjectName("connect_midi_action")
         self.connect_midi_action.triggered.connect(self._connect_selected_midi_output)
@@ -2526,6 +2529,7 @@ class MainWindow(QMainWindow):
         tools_menu.addSeparator()
         tools_menu.addAction(self.refresh_midi_action)
         tools_menu.addAction(self.connections_dialog_action)
+        tools_menu.addAction(self.use_qsynth_action)
         tools_menu.addAction(self.connect_midi_action)
         tools_menu.addAction(self.disconnect_midi_action)
 
@@ -4222,6 +4226,36 @@ class MainWindow(QMainWindow):
 
         self._refresh_midi_connections(autoconnect=True)
         self._update_midi_output_label()
+
+    def _use_qsynth(self) -> None:
+        """Switch to ALSA and connect to a running QSynth/FluidSynth input."""
+        try:
+            connections = self.manager.connections("alsa")
+        except MidiOutputError as exc:
+            QMessageBox.warning(self, self.tr("QSynth"), str(exc))
+            return
+        preferred = None
+        for connection in connections:
+            text = (
+                f"{getattr(connection, 'client_name', '')} "
+                f"{getattr(connection, 'port_name', '')} "
+                f"{getattr(connection, 'name', '')}"
+            ).casefold()
+            if any(token in text for token in ("qsynth", "fluidsynth", "fluid")):
+                preferred = connection
+                break
+        if preferred is None:
+            QMessageBox.information(
+                self,
+                self.tr("QSynth"),
+                self.tr("No QSynth/FluidSynth ALSA input was found. Start QSynth and try again."),
+            )
+            return
+        self._apply_midi_output("alsa", preferred)
+        self.statusBar().showMessage(
+            self.tr("Using QSynth via ALSA: {connection}").format(connection=preferred.name),
+            8000,
+        )
 
     def _show_connections_dialog(self) -> None:
         dialog = ConnectionsDialog(self.manager, parent=self)

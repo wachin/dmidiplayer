@@ -75,6 +75,9 @@ playlist manager is under `File -> Play List...`.
 - `Preferences`: open the current preferences dialog.
 - `Refresh MIDI Destinations`: rescan the available MIDI outputs.
 - `Connect MIDI Destination`: connect the selected MIDI destination.
+- `Connections...`: choose the MIDI output driver and destination.
+- `Use QSynth (ALSA)`: switch to the ALSA driver and connect to a running
+  QSynth/FluidSynth input.
 - `Disconnect MIDI Destinations`: disconnect all currently connected MIDI
   destinations.
 

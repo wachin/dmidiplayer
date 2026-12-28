@@ -75,6 +75,9 @@ lista de reproducción en `File -> Play List...`.
 - `Preferences`: abre el cuadro de preferencias actual.
 - `Refresh MIDI Destinations`: vuelve a buscar las salidas MIDI disponibles.
 - `Connect MIDI Destination`: conecta el destino MIDI seleccionado.
+- `Connections...`: elige el driver y el destino de salida MIDI.
+- `Use QSynth (ALSA)`: cambia al driver ALSA y conecta a la entrada de
+  QSynth/FluidSynth en ejecución.
 - `Disconnect MIDI Destinations`: desconecta todos los destinos MIDI activos.
 
 ## Menú Help

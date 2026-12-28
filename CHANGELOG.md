@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### dmidiplayer QSynth shortcut (2026-12-28)
+
+- Added `Tools -> Use QSynth (ALSA)`, which switches from the internal
+  synthesizer to ALSA and connects to the running QSynth/FluidSynth MIDI input.
+  The selected driver and destination are persisted.
+- The MIDI connections dialog now distinguishes `FluidSynth (internal)` from
+  `ALSA (QSynth / hardware)` so users do not confuse the embedded synth with the
+  QSynth ALSA port.
+- The user guides document the shortcut and the ALSA/QSynth workflow.
+
 ### Drum Grid / QSynth connection fix (2026-12-28)
 
 - Drum Grid now auto-connects to an available QSynth/FluidSynth ALSA MIDI
@@ -349,7 +359,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   truncated system-message parsing.
 - Added `tests/test_platform_fallback.py`: the window remains usable with dummy
   output when ALSA/libasound is unavailable (Windows/macOS path).
-- Full suite: **431 passed** with a Sonivox library available (system or local build); **428 passed, 3 skipped** without one.
+- Full suite: **432 passed** with a Sonivox library available (system or local build); **429 passed, 3 skipped** without one.
 
 #### Verification limits
 

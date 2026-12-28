@@ -24,10 +24,17 @@ class ConnectionsDialog(QDialog):
 
     def _populate_backends(self) -> None:
         drivers = self._backend.output_drivers()
+        labels = {
+            "sonivox": "SonivoxEAS (internal)",
+            "fluidsynth": "FluidSynth (internal)",
+            "alsa": "ALSA (QSynth / hardware)",
+            "network": "Network MIDI",
+            "dummy": "Dummy output",
+        }
         with QSignalBlocker(self.m_outputBackends):
             self.m_outputBackends.clear()
             for driver in drivers:
-                self.m_outputBackends.addItem(driver, driver)
+                self.m_outputBackends.addItem(labels.get(driver, driver), driver)
 
     def _refresh_ports(self) -> None:
         driver = self.selected_driver()
